@@ -49,7 +49,7 @@ def _verify(dest: Path, password: str | None, log: Callable[[str], None], lang: 
 
 def backup(info: SystemInfo, item_ids: list[str], folder: Path, password: str | None,
            log: Callable[[str], None], progress: Progress, token: CancelToken, lang: str = "tr",
-           parts: dict[str, list[str]] | None = None) -> dict:
+           parts: dict[str, list[str]] | None = None, keep: int = 0) -> dict:
     stage = Path(tempfile.mkdtemp(prefix="keystone-backup-"))
     results: dict[str, dict] = {}
     try:
@@ -78,6 +78,9 @@ def backup(info: SystemInfo, item_ids: list[str], folder: Path, password: str | 
         dest = archive.pack(stage, folder / name, password or None)
         _verify(dest, password, log, lang)
         log(f"→ {dest}")
+        if keep:
+            from .items.extra import prune_old_backups
+            prune_old_backups(folder, keep, log, lang)
         return {"path": str(dest), "size": dest.stat().st_size, "items": results}
     finally:
         shutil.rmtree(stage, ignore_errors=True)

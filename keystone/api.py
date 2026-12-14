@@ -7,14 +7,16 @@ from __future__ import annotations
 
 import base64
 import os
+import shutil
 import subprocess
 import threading
+import time
 import urllib.request
 import webbrowser
 from pathlib import Path
 from typing import Callable
 
-from . import __version__, backup, catalog, tweaks
+from . import __version__, backup, catalog, tweaks, updater
 from .backup import archive
 from .core import proc
 from .core.paths import resource
@@ -37,6 +39,11 @@ class Api:
         self.jobs = JobManager(self.info, self._managers, lambda: self.store.settings, lambda: self.store.custom_apps())
         self.jobs.on_finished.append(self._after_job)
         self.dialogs = None                 # set by the GUI host (pywebview window)
+        self._update: dict = {"state": "idle", "progress": 0.0}
+        self._update_started = False
+        updater.cleanup_old()
+        from .backup.items.extra import set_paths_provider
+        set_paths_provider(lambda: list(self.store.settings.get("backup_extra_paths") or []))
 
     # -- plumbing ---------------------------------------------------------------
     def _managers(self):
@@ -51,10 +58,81 @@ class Api:
         if job.kind == "tweaks":
             self.jobs.emit({"type": "tweaks"})
 
+    # -- updates ----------------------------------------------------------------
+    def _set_update(self, **kw) -> None:
+        self._update = {**self._update, **kw}
+        self.jobs.emit({"type": "update", "update": self._update})
+
+    def update_status(self) -> dict:
+        return self._update
+
+    def update_check(self, force: bool = True) -> dict:
+        """Look for a newer release in the background; the result arrives as an ``update`` event and in ``update_status``."""
+        if self._update.get("state") in ("checking", "downloading", "installing"):
+            return self._update
+        self._set_update(state="checking", error="")
+
+        def work() -> None:
+            res = updater.check(self.info.os)
+            self.store.set_settings(update_last_check=int(time.time()))
+            if not res["ok"]:
+                self._set_update(state="error" if force else "idle", error=res.get("error", ""))
+                return
+            self._set_update(state="available" if res["available"] else "current", error="", **{
+                k: res[k] for k in ("current", "latest", "page", "notes", "can_self_update", "asset")})
+            s = self.store.settings
+            if res["available"] and not force and s.get("auto_update_install") and res["can_self_update"] \
+                    and not any(j.state in ("running", "queued") for j in self.jobs.jobs.values()):
+                self.update_install()
+        threading.Thread(target=work, daemon=True).start()
+        return self._update
+
+    def update_install(self) -> dict:
+        """Download and swap in the release found by the last check. Never takes a URL from the caller."""
+        u = self._update
+        if u.get("state") != "available" or not u.get("asset"):
+            return {"ok": False, "error": "no update available"}
+        if not u.get("can_self_update"):
+            self.open_url(u.get("page") or updater.RELEASES_PAGE)
+            return {"ok": True, "manual": True}
+        if any(j.state in ("running", "queued") for j in self.jobs.jobs.values()):
+            return {"ok": False, "error": "busy"}
+        self._set_update(state="downloading", progress=0.0, error="")
+
+        def work() -> None:
+            stage = updater.stage_dir()
+            try:
+                new = updater.download(u["asset"], stage, lambda f: self._set_update(progress=round(f, 3)))
+                self._set_update(state="installing")
+                exe = updater.exe_path()
+                if exe is None:
+                    raise RuntimeError("not a packaged build")
+                updater.swap_executable(new, exe)
+                updater.relaunch(exe)
+                self._set_update(state="restarting")
+                time.sleep(0.8)
+                os._exit(0)
+            except Exception as exc:
+                self._set_update(state="available", error=str(exc)[:200])
+            finally:
+                shutil.rmtree(stage, ignore_errors=True)
+        threading.Thread(target=work, daemon=True).start()
+        return {"ok": True}
+
+    def _auto_update_check(self) -> None:
+        s = self.store.settings
+        if self._update_started or not s.get("auto_update", True):
+            return
+        self._update_started = True
+        if time.time() - float(s.get("update_last_check") or 0) > 6 * 3600 or s.get("auto_update_install"):
+            self.update_check(force=False)
+
     # -- bootstrap --------------------------------------------------------------
     def bootstrap(self) -> dict:
+        self._auto_update_check()
         mgrs = managers_for(self.info, only_available=False)
         return {
+            "update": self._update,
             "version": __version__,
             "system": self.info.to_dict(),
             "managers": [{"name": n, "label": m.label, "available": m.available(),
@@ -294,10 +372,16 @@ class Api:
             except Exception:
                 st = None
             d = {**t.meta(), "state": st}
-            if t.id == "lock_screen_timeout_extend":
+            if t.id in ("lock_screen_timeout_extend", "mac_display_sleep"):
                 try:
-                    from .tweaks.windows import _get_lock_screen_timeout
-                    d["current_seconds"] = _get_lock_screen_timeout(b)
+                    if self.info.os == MACOS:
+                        from .tweaks.macos import get_display_sleep_seconds
+                        cur = get_display_sleep_seconds(b)
+                    else:
+                        from .tweaks.windows import _get_lock_screen_timeout
+                        cur = _get_lock_screen_timeout(b)
+                    if cur is not None:
+                        d["current_seconds"] = cur
                 except Exception:
                     pass
             out.append(d)
@@ -306,14 +390,24 @@ class Api:
     def tweaks_run(self, ids: list[str], action: str = "apply") -> dict:
         return self.jobs.tweaks(ids, action)
 
-    def set_lock_screen_timeout(self, seconds: int) -> dict:
-        if self.info.os != WINDOWS:
-            return {"ok": False, "error": "Windows only"}
-        from .tweaks.windows import LockScreenTimeout
+    def set_lock_screen_timeout(self, seconds: int, revert: bool = False) -> dict:
+        """Display-off delay once the machine is locked: powercfg on Windows, pmset on macOS."""
         b = tweaks.Backends()
-        LockScreenTimeout(target_seconds=int(seconds)).apply(b)
+        try:
+            seconds = max(0, min(int(seconds), 86400))
+            if self.info.os == WINDOWS:
+                from .tweaks.windows import LockScreenTimeout
+                LockScreenTimeout(target_seconds=seconds).apply(b)
+            elif self.info.os == MACOS:
+                from .tweaks.macos import DisplaySleep
+                op = DisplaySleep(seconds)
+                op.revert(b) if revert else op.apply(b)
+            else:
+                return {"ok": False, "error": "Windows and macOS only"}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
         self.jobs.emit({"type": "tweaks"})
-        return {"ok": True, "seconds": int(seconds)}
+        return {"ok": True, "seconds": seconds}
 
     # -- start-up entries -------------------------------------------------------
     def _startup(self):

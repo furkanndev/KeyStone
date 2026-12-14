@@ -23,7 +23,11 @@ LEGACY_BACKUP_IDS = {"vscode": ["editors"], "dev_environment": ["git_ssh", "shel
 DEFAULT_SETTINGS = {"style": "calm", "theme": "system", "lang": "tr", "prefer": "native", "backup_dir": "", "accent": "",
                     "onboarded": False,
                     # VirusTotal lookups for start-up items: off until the user opts in and adds their own key.
-                    "vt_enabled": False, "vt_api_key": ""}
+                    "vt_enabled": False, "vt_api_key": "",
+                    # Self-update: look for new releases at start-up; optionally install them without asking.
+                    "auto_update": True, "auto_update_install": False, "update_last_check": 0,
+                    # Backups: extra folders to include, and how many timestamped archives to keep (0 = all).
+                    "backup_extra_paths": [], "backup_keep": 0}
 SECRET_SETTINGS = {"vt_api_key": "vt_key_set"}      # secret setting -> the flag the interface sees instead
 
 
@@ -118,6 +122,10 @@ class Store:
                         v = str(v or "").strip()
                     elif isinstance(DEFAULT_SETTINGS[k], bool):
                         v = bool(v)
+                    elif k in ("update_last_check", "backup_keep"):
+                        v = max(0, int(v or 0))
+                    elif k == "backup_extra_paths":
+                        v = [str(x) for x in (v or []) if str(x).strip()][:50]
                     self.settings[k] = v
             self.save()
             return self.settings

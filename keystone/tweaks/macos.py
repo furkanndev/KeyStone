@@ -1,8 +1,10 @@
 """macOS tweaks via ``defaults`` and a few system commands."""
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from ..core import proc
-from .engine import Cmd, Defaults, Tweak
+from .engine import Backends, Cmd, Defaults, Op, Tweak, _ok, _shq
 
 M = "macos"
 G = "NSGlobalDomain"
@@ -17,7 +19,63 @@ def _shot_dir_probe(b) -> bool:
     return r.ok and r.out.strip().rstrip("/").endswith("Pictures/Screenshots")
 
 
+# Apple's own defaults for ``pmset displaysleep`` (minutes): 2 on battery, 10 on the charger.
+DISPLAY_SLEEP_DEFAULT_BATTERY = 2
+DISPLAY_SLEEP_DEFAULT_AC = 10
+
+
+def parse_display_sleep(out: str) -> dict[str, int]:
+    """``pmset -g custom`` -> {"battery": min, "ac": min}; a section the Mac lacks (desktops) is omitted."""
+    res: dict[str, int] = {}
+    section = ""
+    for line in out.splitlines():
+        low = line.strip().lower()
+        if low.endswith(":"):
+            section = "battery" if low.startswith("battery") else "ac" if low.startswith("ac") else ""
+        elif section and low.startswith("displaysleep"):
+            try:
+                res[section] = int(low.split()[1])
+            except (IndexError, ValueError):
+                pass
+    return res
+
+
+def get_display_sleep_seconds(b: Backends) -> int | None:
+    """Current display-off delay in seconds (charger value, battery on a Mac without one); None if unreadable."""
+    r = b.run(["pmset", "-g", "custom"], timeout=15)
+    if not r.ok:
+        return None
+    got = parse_display_sleep(r.out)
+    minutes = got.get("ac", got.get("battery"))
+    return None if minutes is None else minutes * 60
+
+
+@dataclass
+class DisplaySleep(Op):
+    """How long an idle or locked Mac waits before switching the display off (``pmset displaysleep``, needs root)."""
+    target_seconds: int = 1800
+
+    def _set(self, b: Backends, battery: int, ac: int) -> None:
+        script = f"pmset -b displaysleep {int(battery)}; pmset -c displaysleep {int(ac)}"
+        _ok(b.run(proc.elevate(["sh", "-c", script]), env=proc.elevated_env(), timeout=60), "pmset")
+
+    def apply(self, b: Backends) -> None:
+        minutes = max(0, round(self.target_seconds / 60))   # pmset counts whole minutes; 0 = never
+        self._set(b, minutes, minutes)
+
+    def revert(self, b: Backends) -> None:
+        self._set(b, DISPLAY_SLEEP_DEFAULT_BATTERY, DISPLAY_SLEEP_DEFAULT_AC)
+
+    def check(self, b: Backends) -> bool | None:
+        cur = get_display_sleep_seconds(b)
+        return None if cur is None else cur != DISPLAY_SLEEP_DEFAULT_AC * 60
+
+
 TWEAKS: list[Tweak] = [
+    _t("mac_display_sleep", "system", "Ekran kapanma süresi", "Display-off time",
+       "Mac kilitlendiğinde ya da boşta kaldığında ekranın ne zaman kapanacağını belirler (pmset displaysleep).",
+       "Set how long the display stays on once the Mac is locked or idle (pmset displaysleep).",
+       [DisplaySleep(1800)], admin=True, recommended=True),
     _t("mac_show_extensions", "interface", "Dosya uzantılarını göster", "Show file extensions",
        "Finder'da tüm dosya uzantılarını gösterir.", "Show every file extension in Finder.",
        [Defaults(G, "AppleShowAllExtensions", "bool", True)], restart="Finder", recommended=True),

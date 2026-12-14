@@ -415,7 +415,8 @@ class JobManager:
             lang = self.settings_fn().get("lang", "tr")
             j.result = backup_mod.backup(self.info, [i["id"] for i in items], Path(folder), password,
                                          lambda ln: self._line(j, ln),
-                                         lambda iid, st, _f: self._item(j, iid, st), j.token, lang, parts)
+                                         lambda iid, st, _f: self._item(j, iid, st), j.token, lang, parts,
+                                         max(0, int(self.settings_fn().get("backup_keep") or 0)))
         return self.submit(job, run)
 
     def restore(self, path: str, password: str | None, item_ids: list[str] | None) -> dict:

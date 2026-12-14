@@ -65,9 +65,9 @@ jobs:
         run: |
           mkdir -p out
           case "${{ runner.os }}" in
-            Windows) cp dist/KeyStone.exe "out/${{ matrix.asset }}" ;;
-            macOS)   (cd dist && ditto -c -k --keepParent KeyStone.app "../out/${{ matrix.asset }}") ;;
-            Linux)   cp dist/keystone "out/${{ matrix.asset }}" && chmod +x "out/${{ matrix.asset }}" ;;
+            Windows) cp dist/KeyStone-*.exe "out/${{ matrix.asset }}" ;;
+            macOS)   (cd dist && ditto -c -k --keepParent KeyStone-*.app "../out/${{ matrix.asset }}") ;;
+            Linux)   cp dist/keystone-* "out/${{ matrix.asset }}" && chmod +x "out/${{ matrix.asset }}" ;;
           esac
           ls -la out
 

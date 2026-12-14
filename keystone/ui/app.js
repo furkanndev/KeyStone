@@ -230,6 +230,15 @@
       if (ev.job === S.dockJob) appendLog(ev.line);
     } else if (ev.type === "catalog") {
       loadCatalog();
+    } else if (ev.type === "update") {
+      const prev = S.boot.update || {};
+      S.boot.update = ev.update;
+      if (ev.update.state === "available" && prev.state !== "available" && S.updToasted !== ev.update.latest) {
+        S.updToasted = ev.update.latest;
+        toast(t("upd_toast", { v: ev.update.latest }));
+      }
+      if (ev.update.state === "available" && ev.update.error) toast(t("upd_fail", { e: ev.update.error }), true);
+      if (S.view === "settings" && !$("#defdir:focus")) viewSettings();
     } else if (ev.type === "tweaks") {
       S.tweakBusy = {};
       if (S.view === "tweaks") loadTweaks();
@@ -775,7 +784,7 @@
     if (S.boot && S.boot.target_tweak) {
       const targetId = S.boot.target_tweak;
       S.boot.target_tweak = null;
-      if (targetId === "lock_screen_timeout_extend") {
+      if (isLockId(targetId)) {
         S.lockTimeoutPanelOpen = true;
       }
       setTimeout(() => {
@@ -893,7 +902,7 @@
 
   function tweakListRow(x) {
     const busy = S.tweakBusy[x.id];
-    const isLockTimeout = x.id === "lock_screen_timeout_extend";
+    const isLockTimeout = isLockId(x.id);
     const active = x.state === true;
 
     const badges = [
@@ -948,7 +957,7 @@
           <span class="lt-cur">${t("current_setting")}: <b>${esc(curStr)}</b></span>
         </div>
         <div class="seg lt-presets">
-          ${TIMEOUT_PRESETS.map((p) => `<button data-select-timeout="${p.sec}" aria-pressed="${selSec === p.sec}">${esc(S.lang === "tr" ? p.label_tr : p.label_en)}</button>`).join("")}
+          ${TIMEOUT_PRESETS.map((p) => `<button data-select-timeout="${p.sec}" aria-pressed="${selSec === p.sec}">${esc(presetLabel(p))}</button>`).join("")}
           <button data-select-timeout="custom" aria-pressed="${isCustom}">${t("custom")}...</button>
         </div>
         ${isCustom ? `
@@ -988,6 +997,13 @@
     { sec: 0, label_tr: "Asla (Kapanmasın)", label_en: "Never" },
   ];
 
+  const isLockId = (id) => id === "lock_screen_timeout_extend" || id === "mac_display_sleep";
+  const osDefaultSec = () => (S.boot.system.os === "macos" ? 600 : 60);
+  function presetLabel(p) {
+    const lbl = S.lang === "tr" ? p.label_tr : p.label_en;
+    return p.sec === 60 && osDefaultSec() !== 60 ? lbl.replace(/ \((Varsayılan|Default)\)/, "") : lbl;
+  }
+
   function formatTimeout(sec) {
     if (sec === 0) return t("timeout_never");
     if (sec < 60) return sec + " s";
@@ -1001,7 +1017,7 @@
 
   function tweakCard(x) {
     const busy = S.tweakBusy[x.id];
-    const isLockTimeout = x.id === "lock_screen_timeout_extend";
+    const isLockTimeout = isLockId(x.id);
     const active = x.state === true;
 
     const badges = [
@@ -1060,7 +1076,7 @@
           <span class="lt-cur">${t("current_setting")}: <b>${esc(curStr)}</b></span>
         </div>
         <div class="seg lt-presets">
-          ${TIMEOUT_PRESETS.map((p) => `<button data-select-timeout="${p.sec}" aria-pressed="${selSec === p.sec}">${esc(S.lang === "tr" ? p.label_tr : p.label_en)}</button>`).join("")}
+          ${TIMEOUT_PRESETS.map((p) => `<button data-select-timeout="${p.sec}" aria-pressed="${selSec === p.sec}">${esc(presetLabel(p))}</button>`).join("")}
           <button data-select-timeout="custom" aria-pressed="${isCustom}">${t("custom")}...</button>
         </div>
         ${isCustom ? `
@@ -1141,11 +1157,12 @@
     S.tweakBusy[id] = true;
     if (!x.action && x.state !== null) x.state = action === "apply";
     viewTweaks();
-    if (id === "lock_screen_timeout_extend") {
+    if (isLockId(id)) {
       const sec = action === "apply"
         ? (S.lockTimeoutSelected && S.lockTimeoutSelected !== "custom" ? S.lockTimeoutSelected : (S.lockTimeoutCustom ? S.lockTimeoutCustom * 60 : 1800))
         : 60;
-      await api("set_lock_screen_timeout", sec);
+      const r = await api("set_lock_screen_timeout", sec, action !== "apply");
+      if (r && r.ok === false) toast(r.error || "error", true);
       S.tweakBusy[id] = false;
       await loadTweaks();
       return;
@@ -1656,12 +1673,33 @@
           <div class="gr"><span class="t">${t("vt_enable")}<small>${t("vt_enable_hint")}</small></span><input type="checkbox" class="sw" role="switch" id="vten" ${s.vt_enabled ? "checked" : ""}></div>
           <div class="gr"><span class="t">${t("vt_key")}<small>${t("vt_key_hint")}</small></span><input class="input mono" id="vtkey" type="password" autocomplete="off" spellcheck="false" placeholder="${s.vt_key_set ? t("vt_key_saved") : t("vt_key_ph")}" style="width:min(360px,100%)">${s.vt_key_set ? `<button class="btn small" data-act="vt-clear">${t("vt_key_clear")}</button>` : ""}</div>
         </div></section>` : ""}
+        <section><h2>${t("bk_set_title")}</h2><div class="grouped">
+          <div class="gr" style="align-items:flex-start"><span class="t">${t("bk_extra")}<small>${t("bk_extra_hint")}</small></span>
+            <span style="display:flex;flex-direction:column;gap:6px;align-items:stretch;min-width:min(420px,100%)">
+              ${(s.backup_extra_paths || []).map((p, i) => `<span class="gr-line" style="display:flex;gap:6px;align-items:center"><span class="mono grow" style="overflow-wrap:anywhere">${esc(p)}</span><button class="btn small ghost" data-act="bk-extra-del" data-i="${i}" aria-label="${t("remove_custom_app")}">✕</button></span>`).join("") || `<span class="muted">${t("bk_extra_none")}</span>`}
+              <span style="display:flex;gap:6px"><input class="input mono" id="bkextra" placeholder="${t("bk_extra_ph")}" style="flex:1">${S.boot.native_dialogs ? `<button class="btn small" data-act="bk-extra-pick">${t("change")}</button>` : ""}<button class="btn small" data-act="bk-extra-add">${t("bk_extra_add")}</button></span>
+            </span></div>
+          <div class="gr"><span class="t">${t("bk_keep")}<small>${t("bk_keep_hint")}</small></span><input class="input mono" id="bkkeep" type="number" min="0" max="999" value="${s.backup_keep || 0}" style="width:90px"></div>
+        </div></section>
+        <section><h2>${t("upd_title")}</h2><div class="grouped">
+          <div class="gr"><span class="t" id="upd-line">${updateLine()}${S.boot.update && S.boot.update.state === "available" && !S.boot.update.can_self_update ? `<small>${t("upd_manual_note")}</small>` : ""}</span><span>${updateButtons()}</span></div>
+          <div class="gr"><span class="t">${t("upd_auto")}<small>${t("upd_auto_hint")}</small></span><input type="checkbox" class="sw" role="switch" id="updauto" ${s.auto_update !== false ? "checked" : ""}></div>
+          <div class="gr"><span class="t">${t("upd_auto_install")}<small>${t("upd_auto_install_hint")}</small></span><input type="checkbox" class="sw" role="switch" id="updinst" ${s.auto_update_install ? "checked" : ""}></div>
+        </div></section>
         <section><h2>${t("managers")}</h2><div class="grouped">${S.boot.managers.map((m) => `<div class="gr"><span class="t">${esc(m.label)}</span><span class="pill ${m.available ? "ok" : ""}">${m.available ? icon("check") : t("missing")}</span></div>`).join("")}</div></section>
         <section><h2>${t("about")}</h2><div class="grouped">
           <div class="gr"><span class="t">${t("version")}</span><span class="mono">KeyStone ${esc(S.boot.version)}</span></div>
           <div class="gr"><span class="t">${t("this_system")}</span><span class="mono">${esc(sys.os_name)} · ${esc(sys.arch)} · ${esc(sys.hostname)}</span></div>
         </div></section>
       </div></div>`;
+    const bk = $("#bkkeep");
+    if (bk) bk.addEventListener("change", () => setSetting({ backup_keep: Math.max(0, parseInt(bk.value, 10) || 0) }).then(() => toast(t("toast_saved"))));
+    const ua = $("#updauto"), ui = $("#updinst");
+    if (ua) ua.addEventListener("change", () => setSetting({ auto_update: ua.checked }));
+    if (ui) ui.addEventListener("change", async () => {
+      if (ui.checked && !(await confirmBox(t("upd_auto_install_hint")))) { ui.checked = false; return; }
+      setSetting({ auto_update_install: ui.checked });
+    });
     const vten = $("#vten");
     if (vten) vten.addEventListener("change", async () => {
       if (vten.checked && !(await confirmBox(t("vt_consent")))) { vten.checked = false; return; }
@@ -1671,6 +1709,26 @@
     if (vtkey) vtkey.addEventListener("change", () => { const v = vtkey.value.trim(); if (v) setSetting({ vt_api_key: v }).then(() => toast(t("toast_saved"))); });
     const dd = $("#defdir");
     dd.addEventListener("change", () => setSetting({ backup_dir: dd.value.trim() }).then(refreshBoot).then(() => { S.bform.folder = S.boot.backup_dir; }));
+  }
+
+  function updateLine() {
+    const u = S.boot.update || {};
+    switch (u.state) {
+      case "checking": return t("upd_checking");
+      case "available": return t("upd_avail", { v: esc(u.latest) }) + (u.error ? `<small class="bad">${t("upd_fail", { e: esc(u.error) })}</small>` : "");
+      case "downloading": return t("upd_downloading", { p: Math.round((u.progress || 0) * 100) });
+      case "installing": return t("upd_installing");
+      case "restarting": return t("upd_restarting");
+      case "current": return t("upd_current");
+      case "error": return `${esc(u.error || "")}`;
+      default: return "KeyStone " + esc(S.boot.version);
+    }
+  }
+  function updateButtons() {
+    const u = S.boot.update || {};
+    if (u.state === "available") return `<button class="btn small primary" data-act="upd-install">${t(u.can_self_update ? "upd_install" : "upd_download")}</button>`;
+    const busy = ["checking", "downloading", "installing", "restarting"].includes(u.state);
+    return `<button class="btn small" data-act="upd-check" ${busy ? "disabled" : ""}>${t("upd_check")}</button>`;
   }
 
   async function setSetting(values) {
@@ -1807,13 +1865,13 @@
         } else if (S.lockTimeoutSelected !== undefined) {
           sec = S.lockTimeoutSelected;
         }
-        S.tweakBusy["lock_screen_timeout_extend"] = true;
+        S.tweakBusy[(S.boot.system.os === "macos" ? "mac_display_sleep" : "lock_screen_timeout_extend")] = true;
         viewTweaks();
-        await api("set_lock_screen_timeout", sec);
-        S.tweakBusy["lock_screen_timeout_extend"] = false;
+        const r = await api("set_lock_screen_timeout", sec, false);
+        S.tweakBusy[(S.boot.system.os === "macos" ? "mac_display_sleep" : "lock_screen_timeout_extend")] = false;
         S.lockTimeoutPanelOpen = false;
         await loadTweaks();
-        return toast(t("toast_saved"));
+        return r && r.ok === false ? toast(r.error || "error", true) : toast(t("toast_saved"));
       }
       if (d.parts) {
         e.preventDefault();
@@ -1891,6 +1949,21 @@
         case "startup-refresh": S.startup = null; S.startupSig = {}; S.startupVt = {}; return viewStartup();
         case "startup-snapshot": return startupSnapshot();
         case "vt-clear": return setSetting({ vt_api_key: "" });
+        case "bk-extra-add": case "bk-extra-pick": {
+          let v = $("#bkextra").value.trim();
+          if (d.act === "bk-extra-pick") v = (await api("pick_folder", "")) || "";
+          if (!v) return;
+          const cur = S.boot.settings.backup_extra_paths || [];
+          if (!cur.includes(v)) { S.backupItems = null; await setSetting({ backup_extra_paths: [...cur, v] }); }
+          return;
+        }
+        case "bk-extra-del": {
+          const cur = (S.boot.settings.backup_extra_paths || []).filter((_, i) => i !== Number(d.i));
+          S.backupItems = null;
+          return setSetting({ backup_extra_paths: cur });
+        }
+        case "upd-check": S.boot.update = { ...(S.boot.update || {}), state: "checking" }; if (S.view === "settings") viewSettings(); return api("update_check", true);
+        case "upd-install": return api("update_install").then((r) => { if (r && r.ok === false) toast(t("upd_fail", { e: r.error }), true); });
         case "open-add-github": return openAddGithubModal();
         case "download-bios-script": {
           try {
