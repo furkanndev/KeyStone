@@ -171,3 +171,39 @@ def test_part_selection_limits_what_is_backed_up(fake_home, tmp_path):
     out.mkdir()
     item.backup(Ctx(out, info, lambda _l: None, CancelToken(), options={"parts": {"game_saves": ["My Games/Beta"]}}, item="game_saves"))
     assert (out / "My Games" / "Beta" / "s.sav").exists() and not (out / "My Games" / "Alpha").exists()
+
+
+def test_drivers_export_and_reinstall(tmp_path, monkeypatch):
+    from keystone.backup.base import Ctx
+    from keystone.backup.items import BY_ID
+    from keystone.core import proc
+
+    item = BY_ID["drivers"]
+    info = host("windows")
+    assert item.meta(info)["heavy"] and item.meta(info)["needs_admin"] and not item.supported(host("linux"))
+
+    info.is_admin = False
+    with pytest.raises(RuntimeError):
+        item.backup(Ctx(tmp_path, info, lambda m: None, CancelToken()))
+
+    info.is_admin = True
+    calls, codes = [], [0, 3010, 1, 1, 1]
+
+    def fake_stream(cmd, on_line, token=None, **kw):
+        calls.append(cmd)
+        if cmd[0] == "dism":
+            (tmp_path / "oem1.inf_amd64_x").mkdir()
+            (tmp_path / "oem1.inf_amd64_x" / "a.inf").write_text("x")
+        return codes.pop(0)
+
+    monkeypatch.setattr(proc, "stream", fake_stream)
+    ctx = Ctx(tmp_path, info, lambda m: None, CancelToken())
+    meta = item.backup(ctx)
+    assert meta["count"] == 1 and calls[0][-1] == f"/Destination:{tmp_path}"
+    (tmp_path / "oem2.inf_amd64_y").mkdir()
+    (tmp_path / "oem2.inf_amd64_y" / "b.inf").write_text("x")
+    res = item.restore(ctx, meta)                       # one installs, one fails
+    assert res == {"restored": 1, "failed": ["b.inf"], "reboot": True}
+    assert calls[1][:2] == ["pnputil", "/add-driver"] and calls[1][-1] == "/install"
+    with pytest.raises(RuntimeError):                   # nothing installs
+        item.restore(ctx, meta)

@@ -4740,6 +4740,27 @@
    "recommended": false
   },
   {
+   "id": "vorssaint",
+   "category": "utilities",
+   "name": "Vorssaint",
+   "desc": {
+    "tr": "Menü çubuğunda ses mikseri, sistem izleme ve pencere araçları sunan ücretsiz macOS araç kutusu.",
+    "en": "Free macOS menu-bar toolkit with a volume mixer, system monitor and window controls."
+   },
+   "website": "https://vorssaint.com/",
+   "presets": [],
+   "mac": [
+    {
+     "cask": "vorssaint"
+    }
+   ],
+   "long": {
+    "tr": "Uygulama bazında ses kontrolü, sıcaklık ve bellek izleme, pencere kontrolü, temizlik, Homebrew, medya ve pano araçlarını tek menü çubuğu uygulamasında toplar. Açık kaynaklıdır; macOS 14+ ve Apple Silicon gerektirir.",
+    "en": "Per-app volume, temperature and memory monitoring, window controls, cleaning, Homebrew, media and clipboard tools in one menu-bar app. Open source; needs macOS 14+ and Apple Silicon."
+   },
+   "recommended": false
+  },
+  {
    "id": "stats",
    "category": "hardware_test",
    "name": "Stats",

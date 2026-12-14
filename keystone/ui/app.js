@@ -1518,11 +1518,11 @@
         const ok = i.supported && i.found, on = ok && sel.has(i.id);
         const detail = !i.supported ? t("not_on_os") : !i.found ? t("none_found") : [i.found.count != null ? i.found.count : "", i.found.detail || ""].filter(Boolean).join(" · ") || L(i.desc);
         return `<label class="card ${on ? "on" : ""} ${ok ? "" : "off"}" title="${esc(L(i.desc))}">
-          <span class="head"><input type="checkbox" class="sel" data-bitem="${i.id}" ${on ? "checked" : ""} ${ok ? "" : "disabled"}><span class="name">${esc(L(i.name))}</span><span class="mono muted">${ok ? fmtSize(partsSize(i)) : ""}</span></span>
+          <span class="head"><input type="checkbox" class="sel" data-bitem="${i.id}" ${on ? "checked" : ""} ${ok ? "" : "disabled"}><span class="name">${esc(L(i.name))}</span><span class="mono muted">${ok ? fmtSize(i.found.size === null ? null : partsSize(i)) : ""}</span></span>
           <span class="detail">${esc(detail)}</span>
           ${ok && partIds(i).length > 1 ? `<span class="tags"><button type="button" class="btn small" data-parts="${i.id}">${t("choose_parts")}</button>
             <span class="mono muted">${t("n_of_m", { a: partsOn(i).length, b: partIds(i).length })}</span></span>` : ""}
-          <span class="tags"><span class="tag">${compatLabel(i.restore_on)}</span>${i.sensitive ? `<span class="tag warn">${t("sensitive")}</span>` : ""}</span></label>`;
+          <span class="tags"><span class="tag">${compatLabel(i.restore_on)}</span>${i.sensitive ? `<span class="tag warn">${t("sensitive")}</span>` : ""}${i.needs_admin && !S.boot.system.is_admin ? `<span class="tag admin-tag">${icon("shield", "i-sm")} <span>${t("admin_needed")}</span></span>` : ""}</span></label>`;
       }).join("")}
     </section>
     <aside class="sidepanel" aria-label="${t("mode_backup")}">
@@ -1574,6 +1574,14 @@
       <small class="muted">${t("analyze_hint")}</small>
       ${R.error ? `<small style="color:var(--err)">${esc(R.error === "password" ? t("wrong_pw") : R.error)}</small>` : ""}
     </div>${body}`;
+  }
+
+  // Some items (drivers) only work elevated: offer to relaunch instead of letting them fail.
+  async function elevateForBackup(ids) {
+    const items = (S.bmode === "restore" ? S.restore.plan.items : S.backupItems).filter((i) => ids.includes(i.id) && i.needs_admin);
+    if (!items.length || !S.boot.can_elevate) return false;
+    if (await confirmBox(t("backup_admin_confirm", { names: items.map((i) => L(i.name)).join(", ") }))) await api("relaunch_admin", "", "backup");
+    return true;
   }
 
   function bindBackupInputs() {
@@ -2012,12 +2020,14 @@
           const ids = S.backupItems.filter((i) => i.supported && i.found && (profile().backup.length ? profile().backup.includes(i.id) : !i.heavy)).map((i) => i.id);
           const parts = {};
           ids.forEach((id) => { if (S.bparts[id]) parts[id] = S.bparts[id]; });
+          if (await elevateForBackup(ids)) return;
           await api("backup_start", ids, S.bform.folder, S.bform.encrypt ? S.bform.pw : "", parts);
           S.dockOpen = true; S.bform.pw = S.bform.pw2 = ""; return viewBackup();
         }
         case "analyze": return analyze();
         case "start-restore": {
           const ids = [...document.querySelectorAll("[data-ritem]")].filter((c) => c.checked).map((c) => c.dataset.ritem);
+          if (await elevateForBackup(ids)) return;
           await api("restore_start", S.restore.path, S.restore.pw, ids);
           S.dockOpen = true; return renderDock();
         }

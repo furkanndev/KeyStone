@@ -140,7 +140,8 @@ def main(argv: list[str] | None = None) -> int:
         return _wait(api, api.tweaks_run([t for t in prof["tweaks"]], "apply"))
     if args.cmd == "backup":
         ids = [i for i in args.items.split(",") if i] or [i["id"] for i in api.backup_items()
-                                                          if i.get("supported") and i.get("found")]
+                                                          if i.get("supported") and i.get("found")
+                                                          and (api.info.is_admin or not i.get("needs_admin"))]
         pw = getpass.getpass("Backup password: ") if args.password else ""
         return _wait(api, api.backup_start(ids, args.output, pw))
     if args.cmd == "restore":

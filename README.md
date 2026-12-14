@@ -73,6 +73,7 @@ Drivers, codecs, shell extensions, Boot Execute, LSA / Winsock / print providers
 | Installed apps | Reinstalled with their equivalents on the other system | Any OS |
 | Browser bookmarks | Chrome, Edge, Brave, Vivaldi, Opera, Arc, Firefox, plus one HTML file any browser can import | Any OS |
 | Wi-Fi networks | Network name, security type and password (netsh / nmcli / networksetup) | Any OS |
+| Device drivers | Third-party drivers, exported with DISM and reinstalled with pnputil (needs admin; not selected by default) | Windows only |
 | Code editors | VS Code, Cursor, VSCodium, Windsurf settings and extensions | Any OS |
 | Git and SSH | `.gitconfig`, `~/.ssh` (file permissions preserved) | Any OS |
 | Shell and terminal | zsh/bash/fish, Neovim, tmux and more, or PowerShell and Windows Terminal | Same family |
