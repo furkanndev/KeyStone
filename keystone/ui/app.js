@@ -251,7 +251,7 @@
   const jobTitle = (j) => t("job_" + (j.kind === "install" ? j.title : j.kind));
 
   // ------------------------------------------------------------------ shell
-  function renderShell() { renderNav(); renderSys(); renderView(); renderDock(); }
+  function renderShell() { $("#ver").textContent = "v" + S.boot.version; document.title = "KeyStone " + S.boot.version; renderNav(); renderSys(); renderView(); renderDock(); }
 
   function renderNav() {
     const p = profile();
@@ -1496,7 +1496,7 @@
       item.found.parts.forEach((p) => (groups[p.group || ""] = groups[p.group || ""] || []).push(p));
       const body = Object.entries(groups).map(([g, ps]) => `${g ? `<div class="muted" style="margin:10px 0 4px;font-weight:600">${esc(g)}</div>` : ""}
         ${ps.map((p) => `<label class="check" style="padding:3px 0"><input type="checkbox" data-part="${esc(p.id)}" ${on.has(p.id) ? "checked" : ""}>
-          <span>${esc(p.name)} <small class="mono muted">${fmtSize(p.size)}</small></span></label>`).join("")}`).join("");
+          <span>${esc(typeof p.name === "string" ? p.name : L(p.name))} <small class="mono muted">${fmtSize(p.size)}</small></span></label>`).join("")}`).join("");
       modal(`<h2>${esc(L(item.name))}</h2><p style="margin:0" class="muted">${t("parts_hint")}</p>
         <div id="partslist" style="max-height:52vh;overflow:auto;margin:8px 0">${body}</div>
         <div class="actions"><button class="btn ghost small" data-pres="all">${t("select_all")}</button><button class="btn ghost small" data-pres="none">${t("clear")}</button>

@@ -1,6 +1,7 @@
 """Self-update checks, macOS display-sleep tweak and the extra backup items."""
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -18,10 +19,11 @@ from .conftest import host
 
 # ----------------------------------------------------------------------------- updater
 
-def _release(tag="v9.9.9", assets=None, **kw):
+def _release(tag="v9.9.9", assets=None, legacy=False, **kw):
     base = f"{updater.DOWNLOAD_PREFIX}{tag}/"
     assets = assets if assets is not None else [
-        {"name": n, "size": 10, "browser_download_url": base + n} for n in updater.ASSETS.values()]
+        {"name": n, "size": 10, "browser_download_url": base + n} 
+        for n in (updater.asset_names(o, tag[1:])[legacy] for o in updater.ASSETS)]
     return {"tag_name": tag, "draft": False, "prerelease": False, "body": "notes", "assets": assets, **kw}
 
 
@@ -35,7 +37,22 @@ def test_version_compare():
 def test_check_finds_update_and_right_asset():
     r = updater.check("windows", fetch=lambda url: _release(), current="3.1.6")
     assert r["ok"] and r["available"] and r["latest"] == "9.9.9"
-    assert r["asset"]["name"] == "KeyStone-windows-x64.exe"
+    assert r["asset"]["name"] == "KeyStone-9.9.9-windows-x64.exe"
+    # Releases up to 3.2.7 only have names without a version; a name with another version is not ours.
+    assert updater.check("linux", fetch=lambda url: _release(legacy=True), current="3.1.6")["asset"]["name"] == "keystone-linux-x64"
+    base = updater.DOWNLOAD_PREFIX + "v9.9.9/"
+    other = [{"name": n, "size": 1, "browser_download_url": base + n} for n in ("KeyStone-9.9.8-windows-x64.exe",)]
+    assert updater.check("windows", fetch=lambda url: _release(assets=other), current="3.1.6")["asset"] is None
+
+
+def test_release_workflow_publishes_the_names_the_updater_looks_for():
+    """3.2.6 and 3.2.7 only know the unversioned names, so both have to be in every release."""
+    yml = (Path(__file__).resolve().parent.parent / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    assert 'asset="${{ matrix.prefix }}-$version-${{ matrix.suffix }}"' in yml
+    assert '"out/${{ matrix.prefix }}-${{ matrix.suffix }}"' in yml
+    pairs = re.findall(r"prefix: (\S+)\n\s+suffix: (\S+)", yml)
+    assert {f"{p}-{{v}}-{s}" for p, s in pairs} == set(updater.ASSETS.values())
+    assert {f"{p}-{s}" for p, s in pairs} == {"KeyStone-windows-x64.exe", "KeyStone-macos-arm64.zip", "keystone-linux-x64"}
 
 
 def test_check_up_to_date_and_failures():
@@ -91,6 +108,27 @@ def test_swap_executable_and_rollback(tmp_path):
     with pytest.raises(OSError):
         updater.swap_executable(tmp_path / "missing.exe", exe)
     assert exe.read_bytes() == b"old"
+
+
+def test_update_renames_a_versioned_executable(tmp_path):
+    def target(name, latest="3.2.10"):
+        return updater.updated_name(tmp_path / name, latest, "3.2.7").name
+    assert target("KeyStone-3.2.7-windows-x64.exe") == "KeyStone-3.2.10-windows-x64.exe"
+    assert target("KeyStone-3.2.7.exe") == "KeyStone-3.2.10.exe"
+    for other in ("KeyStone.exe", "KeyStone-windows-x64.exe", "KeyStone-3.2.71.exe", "KeyStone-13.2.7.exe"):
+        assert target(other) == other
+    assert target("KeyStone-3.2.7.exe", "../../x") == "KeyStone-3.2.7.exe"
+
+    exe, new = tmp_path / "KeyStone-3.2.7.exe", tmp_path / "new"
+    exe.write_bytes(b"old")
+    new.write_bytes(b"new")
+    renamed = updater.updated_name(exe, "3.2.8", "3.2.7")
+    with pytest.raises(OSError):
+        updater.swap_executable(tmp_path / "missing", exe, renamed)
+    assert exe.read_bytes() == b"old" and not renamed.exists()
+    updater.swap_executable(new, exe, renamed)
+    assert renamed.read_bytes() == b"new" and not exe.exists()
+    assert updater.updated_name(tmp_path / "KeyStone-3.2.7.exe", "3.2.8", "3.2.7").name == "KeyStone-3.2.7.exe"   # taken
 
 
 def test_api_update_flow(tmp_path, monkeypatch):

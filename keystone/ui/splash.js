@@ -6,6 +6,7 @@
   const BADGE = { done: ["st", "sp_ok"], lim: ["st lim", "sp_lim"], run: ["st pen pulse", "sp_wait"], wait: ["st pen", "sp_wait"] };
   const ACCENTS = { calm: "#2557D6", console: "#B8F25B", bold: "#5B36F5", apple: "#007AFF", stone: "#12857F", flow: "#FFA81F", stage: "#E8265F" };
   let lang = "tr";
+  let version = "";
   let finished = 0;
 
   const $ = (id) => document.getElementById(id);
@@ -44,7 +45,7 @@
   }
 
   function render(first) {
-    $("kick").textContent = t(first ? "sp_kick_first" : "sp_kick");
+    $("kick").textContent = t(first ? "sp_kick_first" : "sp_kick") + (version ? " · v" + version : "");
     $("title").textContent = t("sp_scanning");
     $("lead").textContent = t("sp_lead");
     $("go").textContent = t("sp_go");
@@ -57,7 +58,7 @@
   }
 
   window.Splash = {
-    init(cfg) { lang = cfg.lang || "tr"; appearance(cfg); render(cfg.first); },
+    init(cfg) { lang = cfg.lang || "tr"; version = cfg.version || ""; appearance(cfg); render(cfg.first); },
     step(id, state, detail, vars) {
       const row = $("s_" + id);
       if (!row) return;

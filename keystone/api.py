@@ -107,8 +107,9 @@ class Api:
                 exe = updater.exe_path()
                 if exe is None:
                     raise RuntimeError("not a packaged build")
-                updater.swap_executable(new, exe)
-                updater.relaunch(exe)
+                target = updater.updated_name(exe, str(u.get("latest") or ""))
+                updater.swap_executable(new, exe, target)
+                updater.relaunch(target)
                 self._set_update(state="restarting")
                 time.sleep(0.8)
                 os._exit(0)

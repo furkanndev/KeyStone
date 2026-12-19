@@ -31,11 +31,14 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            asset: KeyStone-windows-x64.exe
+            prefix: KeyStone
+            suffix: windows-x64.exe
           - os: macos-latest            # Apple silicon
-            asset: KeyStone-macos-arm64.zip
+            prefix: KeyStone
+            suffix: macos-arm64.zip
           - os: ubuntu-22.04            # oldest glibc we support -> runs on newer distros
-            asset: keystone-linux-x64
+            prefix: keystone
+            suffix: linux-x64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -64,16 +67,20 @@ jobs:
         shell: bash
         run: |
           mkdir -p out
+          version=$(python -c "from keystone import __version__; print(__version__)" | tr -d '\r')
+          asset="${{ matrix.prefix }}-$version-${{ matrix.suffix }}"
           case "${{ runner.os }}" in
-            Windows) cp dist/KeyStone-*.exe "out/${{ matrix.asset }}" ;;
-            macOS)   (cd dist && ditto -c -k --keepParent KeyStone-*.app "../out/${{ matrix.asset }}") ;;
-            Linux)   cp dist/keystone-* "out/${{ matrix.asset }}" && chmod +x "out/${{ matrix.asset }}" ;;
+            Windows) cp dist/KeyStone-*.exe "out/$asset" ;;
+            macOS)   (cd dist && ditto -c -k --keepParent KeyStone-*.app "../out/$asset") ;;
+            Linux)   cp dist/keystone-* "out/$asset" && chmod +x "out/$asset" ;;
           esac
+          # Same file under the unversioned name: KeyStone 3.2.6 and 3.2.7 look for it to update themselves.
+          cp -p "out/$asset" "out/${{ matrix.prefix }}-${{ matrix.suffix }}"
           ls -la out
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.asset }}
+          name: ${{ matrix.prefix }}-${{ matrix.suffix }}
           path: out/*
 
   release:

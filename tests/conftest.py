@@ -81,7 +81,8 @@ def no_external_commands(monkeypatch):
     def guarded(cmd, *a, **kw):
         if cmd and os.path.basename(str(cmd[0])) in ("apt-get", "dnf", "pacman", "zypper", "winget", "brew",
                                                      "flatpak", "snap", "sudo", "pkexec", "systemctl", "nmcli",
-                                                     "gsettings", "defaults", "dconf"):
+                                                     "gsettings", "defaults", "dconf", "reg", "powercfg", "schtasks",
+                                                     "taskkill", "killall", "powershell"):
             return proc.Result(127, "blocked in tests")
         return real(cmd, *a, **kw)
     monkeypatch.setattr(proc, "run", guarded)

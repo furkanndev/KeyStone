@@ -125,11 +125,12 @@ def run(api: Api | None = None, debug: bool = False) -> None:
     api = api or Api()
     bridge = Bridge(api)
     proceed = threading.Event()
+    title = f"{APP_NAME} {__version__}"
     splash = webview.create_window(
-        APP_NAME, url=str(resource("ui", "splash.html")), js_api=SplashBridge(proceed), width=1180, height=760,
+        title, url=str(resource("ui", "splash.html")), js_api=SplashBridge(proceed), width=1180, height=760,
         resizable=False, background_color=_loading_color(api.store.settings), text_select=False)
     window = webview.create_window(
-        APP_NAME, url=str(resource("ui", "index.html")), js_api=bridge, hidden=True,
+        title, url=str(resource("ui", "index.html")), js_api=bridge, hidden=True,
         width=1280, height=820, min_size=(900, 600), background_color="#F4F5F7", text_select=False)
     api.dialogs = Dialogs(window)
 
@@ -176,7 +177,7 @@ def run(api: Api | None = None, debug: bool = False) -> None:
         try:
             s = api.store.settings
             first = not s.get("onboarded")
-            call("init", {**{k: s.get(k) for k in ("lang", "style", "theme", "accent")}, "first": first})
+            call("init", {**{k: s.get(k) for k in ("lang", "style", "theme", "accent")}, "first": first, "version": __version__})
             summary = startup_steps(api, report, proceed)
             if not proceed.is_set():
                 call("finish", summary)

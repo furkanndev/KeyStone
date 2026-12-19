@@ -71,12 +71,18 @@ Drivers, codecs, shell extensions, Boot Execute, LSA / Winsock / print providers
 | Item | Description | Restores on |
 |---|---|---|
 | Installed apps | Reinstalled with their equivalents on the other system | Any OS |
+| All app settings | Settings files of every app found (AppData, Application Support, `~/.config`, dot folders) and, on Windows, its registry settings. Apps can be picked one by one; caches, program files, Microsoft Store apps and browser profiles are left out | Same OS |
 | Browser bookmarks | Chrome, Edge, Brave, Vivaldi, Opera, Arc, Firefox, plus one HTML file any browser can import | Any OS |
 | Wi-Fi networks | Network name, security type and password (netsh / nmcli / networksetup) | Any OS |
 | Device drivers | Third-party drivers, exported with DISM and reinstalled with pnputil (needs admin; not selected by default) | Windows only |
 | Code editors | VS Code, Cursor, VSCodium, Windsurf settings and extensions | Any OS |
 | Git and SSH | `.gitconfig`, `~/.ssh` (file permissions preserved) | Any OS |
 | Shell and terminal | zsh/bash/fish, Neovim, tmux and more, or PowerShell and Windows Terminal | Same family |
+| Windows settings | Theme, mouse, keyboard layouts, languages, sounds, notifications, touchpad, clipboard, privacy, Explorer | Windows only |
+| Taskbar and Start | Pinned apps, taskbar position | Windows only |
+| Power plan | Display and sleep timers, lid and power button, processor limits | Windows only |
+| Network drives and proxy | Mapped drives and proxy settings, without passwords | Windows only |
+| Scheduled tasks | Your own Task Scheduler tasks; existing ones are never replaced | Windows only |
 | Environment variables | The user PATH is merged, not overwritten | Windows |
 | Desktop settings | GNOME dconf / macOS Dock and Finder | Same OS |
 | Fonts | Fonts installed by the user | Any OS |
@@ -84,6 +90,7 @@ Drivers, codecs, shell extensions, Boot Execute, LSA / Winsock / print providers
 
 - **File format:** a backup is a single `.ksbak` file (zip + manifest). With a password it is encrypted with AES-256-GCM, using a key derived from the password with scrypt. A wrong password or a corrupted or truncated file is always detected.
 - **Existing files are kept:** restore never overwrites a file. The old version is saved as `*.keystone-old`.
+- **Sign-ins are not carried over:** passwords and sessions that Windows encrypts for your account cannot be opened after a format, so some apps will ask you to sign in again.
 - **Preview first:** before restoring, you see what will be restored and which app maps to what, for example IINA for PotPlayer or Keka for WinRAR.
 
 ### Profiles
@@ -96,9 +103,9 @@ Each profile keeps its own selection of apps, tweaks and backup items. App ids a
 
 Download the file for your system from the [Releases](../../releases) page:
 
-- **Windows:** `KeyStone-windows-x64.exe`. Requires *App Installer* (winget) from the Microsoft Store.
-- **macOS:** `KeyStone-macos-arm64.zip` (Apple silicon). Install Homebrew first from <https://brew.sh> if you do not have it. The app is unsigned, so right-click it in Finder and choose **Open** the first time.
-- **Linux:** `keystone-linux-x64`. Make it executable with `chmod +x` and run it. The native window needs WebKitGTK (`gir1.2-webkit2-4.1`); without it, KeyStone opens in your browser instead.
+- **Windows:** `KeyStone-<version>-windows-x64.exe`. Requires *App Installer* (winget) from the Microsoft Store.
+- **macOS:** `KeyStone-<version>-macos-arm64.zip` (Apple silicon). Install Homebrew first from <https://brew.sh> if you do not have it. The app is unsigned, so right-click it in Finder and choose **Open** the first time.
+- **Linux:** `keystone-<version>-linux-x64`. Make it executable with `chmod +x` and run it. The native window needs WebKitGTK (`gir1.2-webkit2-4.1`); without it, KeyStone opens in your browser instead.
 
 ### Run from source
 

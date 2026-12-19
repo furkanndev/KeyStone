@@ -340,31 +340,78 @@ class HostsFile(TreeItem):
 
 # ----------------------------------------------------------------------------- Windows registry-based
 
-SETTING_KEYS = [
-    r"HKCU\Control Panel\Desktop", r"HKCU\Control Panel\Mouse", r"HKCU\Control Panel\Keyboard",
-    r"HKCU\Control Panel\Colors", r"HKCU\Control Panel\Cursors", r"HKCU\Control Panel\International",
-    r"HKCU\Control Panel\Accessibility",
-    r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
-    r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
-    r"HKCU\Software\Microsoft\Windows\CurrentVersion\Search",
-    r"HKCU\Software\Microsoft\Windows\CurrentVersion\PushNotifications",
-    r"HKCU\Software\Microsoft\Windows\CurrentVersion\GameDVR", r"HKCU\Software\Microsoft\GameBar",
-    r"HKCU\Console",
+_CV = r"HKCU\Software\Microsoft\Windows\CurrentVersion"
+# (key, Turkish label, English label). The position is the part id and the file name in a backup: only append.
+SETTINGS = [
+    (r"HKCU\Control Panel\Desktop", "Masaüstü ve pencere davranışı", "Desktop and window behaviour"),
+    (r"HKCU\Control Panel\Mouse", "Fare", "Mouse"),
+    (r"HKCU\Control Panel\Keyboard", "Klavye tekrar hızı", "Keyboard repeat rate"),
+    (r"HKCU\Control Panel\Colors", "Sistem renkleri", "System colours"),
+    (r"HKCU\Control Panel\Cursors", "Fare imleçleri", "Mouse pointers"),
+    (r"HKCU\Control Panel\International", "Bölge, dil ve biçimler", "Region, language and formats"),
+    (r"HKCU\Control Panel\Accessibility", "Erişilebilirlik", "Accessibility"),
+    (_CV + r"\Explorer\Advanced", "Gezgin ve görev çubuğu tercihleri", "Explorer and taskbar preferences"),
+    (_CV + r"\Themes\Personalize", "Açık/koyu tema ve saydamlık", "Light/dark theme and transparency"),
+    (_CV + r"\Search", "Arama", "Search"),
+    (_CV + r"\PushNotifications", "Bildirimler", "Notifications"),
+    (_CV + r"\GameDVR", "Oyun kaydı", "Game recording"),
+    (r"HKCU\Software\Microsoft\GameBar", "Oyun çubuğu", "Game Bar"),
+    (r"HKCU\Console", "Konsol pencereleri", "Console windows"),
+    (r"HKCU\Keyboard Layout", "Klavye düzenleri", "Keyboard layouts"),
+    (r"HKCU\Software\Microsoft\CTF\Assemblies", "Giriş yöntemleri", "Input methods"),
+    (r"HKCU\Software\Microsoft\CTF\SortOrder", "Giriş dili sırası", "Input language order"),
+    (r"HKCU\Control Panel\Input Method", "Dil değiştirme kısayolları", "Language switching shortcuts"),
+    (r"HKCU\Software\Microsoft\TabletTip\1.7", "Yazma ve dokunmatik klavye", "Typing and touch keyboard"),
+    (r"HKCU\Software\Microsoft\Input\Settings", "Yazma önerileri", "Typing suggestions"),
+    (r"HKCU\AppEvents", "Ses düzeni", "Sound scheme"),
+    (r"HKCU\Control Panel\Sound", "Ses tercihleri", "Sound preferences"),
+    (r"HKCU\Software\Microsoft\Windows\DWM", "Pencere renkleri ve vurgu", "Window colours and accent"),
+    (r"HKCU\Software\Microsoft\Clipboard", "Pano geçmişi", "Clipboard history"),
+    (_CV + r"\PrecisionTouchPad", "Dokunmatik yüzey", "Touchpad"),
+    (_CV + r"\Notifications\Settings", "Uygulama bazında bildirimler", "Notifications per app"),
+    (_CV + r"\Explorer\AutoplayHandlers", "Otomatik kullan", "AutoPlay"),
+    (_CV + r"\Explorer\CabinetState", "Klasör penceresi seçenekleri", "Folder window options"),
+    (_CV + r"\StorageSense\Parameters\StoragePolicy", "Depolama algılayıcısı", "Storage Sense"),
+    (_CV + r"\Applets", "Kayıt Defteri sık kullanılanları", "Registry Editor favourites"),
+    (_CV + r"\Privacy", "Gizlilik", "Privacy"),
+    (_CV + r"\AdvertisingInfo", "Reklam kimliği", "Advertising ID"),
+    (r"HKCU\Software\Microsoft\ScreenMagnifier", "Büyüteç", "Magnifier"),
+    (r"HKCU\Software\Microsoft\Narrator", "Ekran Okuyucusu", "Narrator"),
 ]
+SETTING_KEYS = [k for k, _tr, _en in SETTINGS]
+
+
+def reg_exists(key: str, missing: bool = True) -> bool:
+    """Is ``HKCU\\...`` there? ``missing`` is the answer where there is no registry to ask."""
+    try:
+        import winreg  # type: ignore
+    except ImportError:
+        return missing
+    try:
+        winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CURRENT_USER, key.split("\\", 1)[1]))
+        return True
+    except OSError:
+        return False
+
+
+def restart_explorer() -> None:
+    """Killed rather than closed, so that it cannot write its old settings back over the restored ones."""
+    proc.run(["powershell", "-NoProfile", "-Command",
+              "Stop-Process -Name explorer -Force; Start-Process explorer.exe"], timeout=30)
 
 
 class WindowsSettings(Item):
     id = "windows_settings"
     name = {"tr": "Windows ayarları", "en": "Windows settings"}
-    desc = {"tr": "Fare, klavye, renkler, görev çubuğu/Gezgin tercihleri, tema, bildirimler ve konsol ayarları (kayıt defteri).",
-            "en": "Mouse, keyboard, colours, taskbar/Explorer preferences, theme, notifications and console settings (registry)."}
+    desc = {"tr": "Fare, klavye düzenleri, diller, tema, sesler, bildirimler, dokunmatik yüzey, pano, gizlilik ve Gezgin ayarları.",
+            "en": "Mouse, keyboard layouts, languages, theme, sounds, notifications, touchpad, clipboard, privacy and Explorer settings."}
     oses = (WINDOWS,)
     restore_on = SAME
 
     def detect(self, info):
-        parts = [{"id": str(i), "name": k.split("\\", 1)[1], "group": "", "count": 1, "size": 20 * 1024}
-                 for i, k in enumerate(SETTING_KEYS)]
-        return {"count": len(parts), "detail": "", "size": 256 * 1024, "parts": parts}
+        parts = [{"id": str(i), "name": {"tr": tr, "en": en}, "group": "", "count": 1, "size": 20 * 1024}
+                 for i, (k, tr, en) in enumerate(SETTINGS) if reg_exists(k)]
+        return {"count": len(parts), "detail": "", "size": len(parts) * 20 * 1024, "parts": parts}
 
     def backup(self, ctx: Ctx) -> dict:
         done = {}
@@ -385,8 +432,7 @@ class WindowsSettings(Item):
             f = ctx.dir / f"{i}.reg"
             if f.exists() and proc.run(["reg", "import", str(f)], timeout=60).ok:
                 n += 1
-        proc.run(["powershell", "-NoProfile", "-Command",
-                  "Stop-Process -Name explorer -Force; Start-Process explorer.exe"], timeout=30)
+        restart_explorer()
         return {"restored": n}
 
 

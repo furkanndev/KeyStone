@@ -26,7 +26,9 @@ REPO = "furkanndev/KeyStone"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 DOWNLOAD_PREFIX = f"https://github.com/{REPO}/releases/download/"
 RELEASES_PAGE = f"https://github.com/{REPO}/releases/latest"
-ASSETS = {WINDOWS: "KeyStone-windows-x64.exe", MACOS: "KeyStone-macos-arm64.zip", LINUX: "keystone-linux-x64"}
+# Download names carry the version. Each release also has the same files under the older, unversioned names:
+# 3.2.6 and 3.2.7 look for exactly those when they update themselves.
+ASSETS = {WINDOWS: "KeyStone-{v}-windows-x64.exe", MACOS: "KeyStone-{v}-macos-arm64.zip", LINUX: "keystone-{v}-linux-x64"}
 OLD_SUFFIX = ".keystone-old"
 UA = "KeyStone-updater"
 
@@ -40,6 +42,12 @@ def parse_version(v: str) -> tuple[int, ...]:
 def is_newer(latest: str, current: str = __version__) -> bool:
     a, b = parse_version(latest), parse_version(current)
     return bool(a) and bool(b) and a > b
+
+
+def asset_names(os_name: str, version: str) -> list[str]:
+    """Names this system's download can have in a release, best first."""
+    name = ASSETS.get(os_name, "")
+    return [name.replace("{v}", version), name.replace("{v}-", "")] if name else []
 
 
 def _http_json(url: str, timeout: float = 10) -> dict:
@@ -62,8 +70,9 @@ def check(os_name: str, fetch: Callable[[str], dict] = _http_json, current: str 
     out["latest"] = tag.lstrip("v") or current
     out["notes"] = str(rel.get("body") or "")[:2000]
     out["available"] = is_newer(tag, current)
-    want = ASSETS.get(os_name, "")
-    asset = next((a for a in rel.get("assets", []) if a.get("name") == want), None)
+    by_name = {a.get("name"): a for a in rel.get("assets", [])}
+    version = ".".join(map(str, parse_version(tag)))
+    asset = next((by_name[n] for n in asset_names(os_name, version) if n in by_name), None)
     if asset:
         url = str(asset.get("browser_download_url", ""))
         if url.startswith(DOWNLOAD_PREFIX):
@@ -123,9 +132,19 @@ def download(asset: dict, dest_dir: Path, progress: Callable[[float], None] | No
     return dest
 
 
-def swap_executable(new_file: Path, exe: Path) -> Path:
-    """Replace the running ``exe`` with ``new_file``. The old file is renamed aside (allowed even while it
-    runs on Windows) and removed by ``cleanup_old`` on the next start. Rolls back if the swap fails."""
+def updated_name(exe: Path, latest: str, current: str = __version__) -> Path:
+    """Where the new build goes: a file name that states the old version gets the new one, others stay."""
+    new = ".".join(map(str, parse_version(latest)))
+    name = re.sub(rf"(?<![\d.]){re.escape(current)}(?!\.?\d)", new, exe.name) if new else exe.name
+    target = exe.with_name(name)
+    return exe if target.exists() else target
+
+
+def swap_executable(new_file: Path, exe: Path, target: Path | None = None) -> Path:
+    """Replace the running ``exe`` with ``new_file``, as ``target`` when the name changes. The old file is renamed
+    aside (allowed even while it runs on Windows) and removed by ``cleanup_old`` on the next start. Rolls back if
+    the swap fails."""
+    target = target or exe
     aside = exe.with_name(exe.name + OLD_SUFFIX)
     aside.unlink(missing_ok=True)
     os.replace(exe, aside)
@@ -135,7 +154,7 @@ def swap_executable(new_file: Path, exe: Path) -> Path:
         staged.write_bytes(new_file.read_bytes())
         if os.name != "nt":
             staged.chmod(0o755)
-        os.replace(staged, exe)
+        os.replace(staged, target)
     except Exception:
         os.replace(aside, exe)
         raise

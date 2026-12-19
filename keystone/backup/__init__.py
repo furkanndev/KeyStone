@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 import shutil
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
@@ -18,8 +19,7 @@ Progress = Callable[[str, str, float], None]   # (item_id, state, fraction)
 
 
 def detect_all(info: SystemInfo) -> list[dict]:
-    out = []
-    for it in ITEMS:
+    def one(it) -> dict:
         m = it.meta(info)
         m["found"] = None
         if it.supported(info):
@@ -28,8 +28,11 @@ def detect_all(info: SystemInfo) -> list[dict]:
             except Exception as exc:
                 m["found"] = None
                 m["error"] = str(exc)
-        out.append(m)
-    return out
+        return m
+
+    # Mostly waiting for disks and helper commands, so a few at a time keeps the page quick to open.
+    with ThreadPoolExecutor(4) as pool:
+        return list(pool.map(one, ITEMS))
 
 
 def _safe_name(s: str) -> str:
