@@ -45,6 +45,7 @@
     bmode: "backup", bparts: {}, bform: { folder: "", encrypt: true, pw: "", pw2: "" },
     restore: { path: "", pw: "", plan: null, error: "", loading: false },
     lockTimeoutPanelOpen: true,
+    updates: { state: "idle", items: [], failed: [], checked: 0 },
     startup: null, startupBusy: {}, startupIcons: {}, startupSig: {}, startupVt: {}, startupInspecting: false,
     sf: { q: "", show: "all", hideMs: localGet("ks_su_hidems") !== "0" },
   };
@@ -96,6 +97,7 @@
     cpu: '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/>',
     sparkles: '<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/>',
     play: '<polygon points="5 3 19 12 5 21 5 3"/>',
+    update: '<path d="M12 19V6M6 12l6-6 6 6"/>',
     download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
     startup: '<path d="M18.4 6.6a8 8 0 1 1-12.8 0"/><path d="M12 2v9"/>',
     refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
@@ -197,7 +199,7 @@
     connectEvents();
     renderShell();
     $("#app").setAttribute("aria-busy", "false");
-    loadCatalog();
+    loadCatalog().then(() => api("updates_check")).then(setUpdates);      // in the background; the result arrives as an event
     api("job_list").then((list) => { list.forEach((j) => upsertJob(j)); renderDock(); });
   }
 
@@ -217,9 +219,10 @@
       if (!prev) { S.dockJob = S.dockJob || ev.job.id; }
       const fin = ["done", "failed", "cancelled"].includes(ev.job.state);
       if (fin && prev && !["done", "failed", "cancelled"].includes(prev.state)) {
-        toast(t(ev.job.state === "done" ? "toast_job_done" : "toast_job_failed", { t: jobTitle(ev.job) }), ev.job.state !== "done");
+        const good = jobOutcome(ev.job) === "done";
+        toast(t(good ? "toast_job_done" : "toast_job_failed", { t: jobTitle(ev.job) }), !good);
         if (ev.job.kind === "backup") refreshBackups();
-        if (ev.job.kind === "install" && ev.job.state !== "cancelled") showManual(ev.job);
+        if (["install", "download"].includes(ev.job.title) && ev.job.state !== "cancelled") showManual(ev.job);
       }
       renderDock();
       if (S.view === "apps" && ev.job.kind === "install") renderList();
@@ -230,6 +233,8 @@
       if (ev.job === S.dockJob) appendLog(ev.line);
     } else if (ev.type === "catalog") {
       loadCatalog();
+    } else if (ev.type === "updates") {
+      setUpdates(ev.updates);
     } else if (ev.type === "update") {
       const prev = S.boot.update || {};
       S.boot.update = ev.update;
@@ -248,6 +253,8 @@
     if (!S.jobs[j.id]) S.jobOrder.push(j.id);
     S.jobs[j.id] = j;
   }
+  // A job counts as done when some of its items worked; to the user it ended with errors if any of them failed.
+  const jobOutcome = (j) => (j.state === "done" && j.items.some((i) => i.state === "failed") ? "failed" : j.state);
   const jobTitle = (j) => t("job_" + (j.kind === "install" ? j.title : j.kind));
 
   // ------------------------------------------------------------------ shell
@@ -347,7 +354,7 @@
         <span class="label-sm">${t("presets")}</span>
         ${S.boot.presets.map((p) => `<button class="chip" data-preset="${p}">${t("preset_" + p)}</button>`).join("")}
         <span class="grow"></span>
-        <span class="seg" role="group">${["all", "installed", "selected"].map((k) => `<button data-show="${k}" aria-pressed="${S.f.show === k}">${t(k === "all" ? "all" : k + "_f")}</button>`).join("")}</span>
+        <span class="seg" role="group">${["all", "installed", "updates", "selected"].map((k) => `<button data-show="${k}" aria-pressed="${S.f.show === k}">${t(k === "all" ? "all" : k + "_f")}${k === "updates" ? '<span class="upd-n"></span>' : ""}</button>`).join("")}</span>
         <span class="seg layout-toggle" role="group" aria-label="${t("layout")}">
           <button data-layout="cards" aria-pressed="${S.f.layout === "cards"}" title="${t("layout_cards")}" aria-label="${t("layout_cards")}">${icon("grid")}</button>
           <button data-layout="list" aria-pressed="${S.f.layout === "list"}" title="${t("layout_list")}" aria-label="${t("layout_list")}">${icon("list")}</button>
@@ -360,12 +367,14 @@
       <div class="actionbar" id="actionbar"></div>
     </div>`;
     renderList();
+    paintUpdateCount();
     const q = $("#q");
     q.addEventListener("input", () => { S.f.q = q.value; renderList(); });
   }
 
   function statusPill(p, job) {
-    if (job) return `<span class="pill accent">${t(job === "running" ? "st_running" : "st_queued")}</span>`;
+    if (job) return `<span class="pill accent">${t(job.state !== "running" ? "st_queued" : { upgrade: "st_updating", uninstall: "st_removing" }[job.title] || "st_running")}</span>`;
+    if (updateOf(p.id)) return `<span class="pill accent">${t("upd_have")}</span>`;
     if (p.status === "installed") return `<span class="pill ok">${t("st_installed")}</span>`;
     if (p.status === "available") return `<span class="pill">${t("st_available")}</span>`;
     if (p.status === "needs_manager") return `<span class="pill warn">${t("st_needs_manager", { m: p.missing_managers.join("/") })}</span>`;
@@ -377,7 +386,7 @@
     for (const id of S.jobOrder) {
       const j = S.jobs[id];
       if (j.kind !== "install" || !["running", "queued"].includes(j.state)) continue;
-      for (const it of j.items) if (it.state === "running" || it.state === "queued") m[it.id] = it.state;
+      for (const it of j.items) if (it.state === "running" || it.state === "queued") m[it.id] = { state: it.state, title: j.title };
     }
     return m;
   }
@@ -389,6 +398,8 @@
     const isCards = S.f.layout === "cards";
     if (panel) panel.classList.toggle("cards-mode", isCards);
     box.className = isCards ? "apps-grid" : "list apps";
+
+    if (S.f.show === "updates") return renderUpdates(box, panel);
 
     const list = visibleApps(), sel = new Set(profile().apps), js = activeInstallStates(), os = S.boot.system.os;
     if (!list.length) {
@@ -419,11 +430,11 @@
           </div>
           <div class="card-desc" title="${esc(desc)}">${esc(desc)}</div>
           <div class="card-foot">
-            <span class="card-src mono" title="${p.sources[0] ? esc(p.sources[0].label) : ""}">
-              ${p.sources[0] ? `<span class="src-tag">${esc(p.sources[0].pm)}</span> ${esc(p.sources[0].label)}` : `<span class="muted">${t("st_unsupported")}</span>`}
+            <span class="card-src mono ${updateOf(p.id) ? "has-ver" : ""}" title="${p.sources[0] ? esc(p.sources[0].label) : ""}">
+              ${updateOf(p.id) ? versionText(updateOf(p.id)) : p.sources[0] ? `<span class="src-tag">${esc(p.sources[0].pm)}</span> ${esc(p.sources[0].label)}` : `<span class="muted">${t("st_unsupported")}</span>`}
             </span>
             <div class="card-actions">
-              ${statusPill(p, js[p.id])}
+              ${statusPill(p, js[p.id])}${removeButton(p, js[p.id])}
               <button class="info" data-detail="${p.id}" aria-label="${t("sources")}" title="${t("sources")}">${icon("info")}</button>
             </div>
           </div>
@@ -438,9 +449,9 @@
           <input type="checkbox" class="sel" aria-label="${esc(p.name)}" ${sel.has(p.id) ? "checked" : ""} ${usable ? "" : "disabled"}>
           ${appIcon(p)}
           <span class="body"><span class="title">${esc(S.lang === "tr" ? p.name_tr : p.name)}${isGh ? ` <span class="tag tag-github">${icon("github", "i-sm")} ${t("github_badge")}</span>` : ""}${p.custom ? ` <span class="tag tag-custom">${t("custom_badge")}</span>` : ""}</span><span class="desc">${esc(desc)}</span></span>
-          <span class="src mono">${p.sources[0] ? esc(p.sources[0].label) : ""}</span>
+          <span class="src mono">${updateOf(p.id) ? versionText(updateOf(p.id)) : p.sources[0] ? esc(p.sources[0].label) : ""}</span>
           <span class="plat" aria-label="${t("platforms")}">${["windows", "macos", "linux"].map((o) => `<span class="${p.platforms.includes(o) ? "on" : ""} ${o === os ? "here" : ""}" title="${OS_LABEL[o]}">${OS_SHORT[o]}</span>`).join("")}</span>
-          ${statusPill(p, js[p.id])}
+          ${statusPill(p, js[p.id])}${removeButton(p, js[p.id])}
           <button class="info" data-detail="${p.id}" aria-label="${t("sources")}">${icon("info")}</button>
         </div>`;
       }).join("");
@@ -451,6 +462,7 @@
   function renderActionbar() {
     const bar = $("#actionbar");
     if (!bar) return;
+    if (S.f.show === "updates") return renderUpdateBar(bar);
     const ids = selectedUsable();
     const isWin = S.boot.system.os === "windows";
     bar.innerHTML = `<strong>${ids.length ? t("n_selected", { n: ids.length }) : t("none_selected")}</strong>
@@ -460,6 +472,87 @@
       <button class="btn" data-act="export-script" ${ids.length ? "" : "disabled"}>${t("export_script")}</button>
       ${isWin ? `<button class="btn" data-act="download" ${ids.length ? "" : "disabled"}>${t("download")}</button>` : ""}
       <button class="btn primary" data-act="install" ${ids.length ? "" : "disabled"}>${t("install")}</button>`;
+  }
+
+  // ------------------------------------------------------------------ app updates and uninstall
+  const updateOf = (id) => S.updates.items.find((u) => u.id === id);
+  const versionText = (u) => `<span class="ver" title="${esc(u.packages.join(", "))}">${u.installed ? `<span class="muted">${esc(u.installed)}</span> → ` : ""}${esc(u.latest)}</span>`;
+  const noteText = (n) => (window.I18N.en["note_" + n] ? t("note_" + n) : n || "");
+  const removeButton = (p, job) => p.status === "installed" && S.f.show === "installed" && !job
+    ? `<button class="info danger" data-uninstall="${p.id}" aria-label="${t("uninstall")}: ${esc(p.name)}" title="${t("uninstall")}">${icon("trash")}</button>` : "";
+
+  function setUpdates(u) {
+    S.updates = u;
+    paintUpdateCount();
+    if (S.view === "apps") renderList();
+  }
+  function paintUpdateCount() {
+    const el = $(".upd-n");
+    if (el) el.textContent = S.updates.items.length ? ` (${S.updates.items.length})` : "";
+  }
+  // Why the last attempt failed, until another one is queued.
+  function updateFailure(id) {
+    for (let i = S.jobOrder.length - 1; i >= 0; i--) {
+      const j = S.jobs[S.jobOrder[i]], it = j.title === "upgrade" && j.items.find((x) => x.id === id);
+      if (it) return it.state === "failed" ? noteText(it.note) || t("js_failed") : "";
+    }
+    return "";
+  }
+
+  function renderUpdates(box, panel) {
+    const U = S.updates, js = activeInstallStates(), q = S.f.q.trim().toLowerCase();
+    panel.classList.remove("cards-mode");
+    box.className = "list updates";
+    const rows = U.items.map((u) => ({ u, p: S.catalog.find((x) => x.id === u.id) })).filter(({ u, p }) =>
+      (S.f.cat === "all" || (p && (S.f.cat === "github" ? isGitHubApp(p) : p.category === S.f.cat))) &&
+      (!q || (u.name + " " + u.packages.join(" ")).toLowerCase().includes(q)));
+    const empty = (title, sub) => `<div class="empty"><strong>${title}</strong>${sub ? `<br><span class="muted">${sub}</span>` : ""}</div>`;
+    if (rows.length) {
+      box.innerHTML = rows.map(({ u, p }) => {
+        const job = js[u.id], why = job ? "" : updateFailure(u.id);
+        return `<div class="row upd-row">
+          ${p ? appIcon(p) : `<span class="mono-tile ${hue(u.id)}">${esc(mono(u.name))}</span>`}
+          <span class="body"><span class="title"><span class="upd-name">${esc(u.name)}</span>${u.outside ? ` <span class="tag">${t("upd_outside")}</span>` : ""}</span>
+            <span class="desc ${why ? "err" : ""}">${esc(why || u.packages.join(", "))}</span></span>
+          <span class="mono">${versionText(u)}</span>
+          ${job ? statusPill(u, job) : `<button class="btn small" data-update="${esc(u.id)}" aria-label="${t("upd_one")}: ${esc(u.name)}">${t("upd_one")}</button>`}
+        </div>`;
+      }).join("");
+    } else if (U.items.length) box.innerHTML = empty(t("no_results"));
+    else if (U.state === "error") box.innerHTML = empty(t("upd_error"), t("upd_error_d"));
+    else if (U.state === "ready") box.innerHTML = empty(t("upd_none"), U.failed.length ? "" : t("upd_none_d"));
+    else box.innerHTML = empty(t("upd_checking"));
+    renderActionbar();
+  }
+
+  function renderUpdateBar(bar) {
+    const U = S.updates, js = activeInstallStates(), todo = U.items.filter((u) => !js[u.id]), checking = U.state === "checking" || U.state === "idle";
+    const head = U.items.length ? t("upd_n", { n: U.items.length }) : checking ? "" : t(U.state === "error" ? "upd_error" : "upd_none");
+    const sub = [checking ? t("upd_checking") : U.state === "error" && U.items.length ? t("upd_error") : U.checked ? t("upd_checked", { d: fmtDate(U.checked) }) : "",
+      U.failed.length ? t("upd_partial", { m: U.failed.join(", ") }) : ""].filter(Boolean).join(" · ");
+    bar.innerHTML = `${head ? `<strong>${head}</strong>` : ""}<span class="muted">${esc(sub)}</span><span class="grow"></span>
+      <button class="btn" data-act="updates-check" ${checking ? "disabled" : ""}>${icon("refresh", checking ? "i spin" : "i")}${t("upd_recheck")}</button>
+      <button class="btn primary" data-act="update-all" ${todo.length ? "" : "disabled"}>${t("upd_all", { n: todo.length })}</button>`;
+  }
+
+  async function installUpdates(ids) {
+    closeModal();
+    const r = await api("updates_install", ids);
+    if (r.ok === false) toast(t("upd_fail", { e: r.error }), true);
+  }
+
+  async function uninstallApp(id) {
+    const r = await api("uninstall_plan", id);
+    if (!r.ok) { closeModal(); toast(t("un_missing"), true); return api("scan", true); }
+    const sure = await new Promise((res) => {
+      modalResolve = res;
+      modal(`<h2>${esc(t("un_title", { n: r.name }))}</h2><p style="margin:0">${t("un_sub")}</p>
+        <div>${r.packages.map((p) => `<div class="mono">${esc(p)}</div>`).join("")}</div>
+        <div class="actions"><button class="btn" data-mres="0">${t("cancel")}</button><button class="btn danger" data-mres="1">${icon("trash")}${t("uninstall")}</button></div>`);
+    });
+    if (!sure) return;
+    const j = await api("uninstall", id);
+    if (j.ok === false) toast(t("un_missing"), true);
   }
 
   async function startInstall() {
@@ -512,9 +605,12 @@
     <p style="margin:0">${esc(L(p.long))}</p>
       <div class="field"><span>${t("sources")}</span>${p.sources.length ? p.sources.map((s, i) => `<span class="mono">${i === 0 ? "● " : "○ "}${esc(s.label)}</span>`).join("") : `<span class="muted">${t("st_unsupported")}</span>`}</div>
       <div class="field"><span>${t("platforms")}</span><span>${p.platforms.map((o) => OS_LABEL[o]).join(" · ")}</span></div>
+      ${updateOf(p.id) ? `<div class="field"><span>${t("upd_have")}</span><span class="mono">${versionText(updateOf(p.id))}</span></div>` : ""}
       <div class="actions">
         ${p.custom ? `<button class="btn danger" data-act="del-custom-app" data-appid="${p.id}">${icon("trash")} ${t("remove_custom_app")}</button>` : ""}
         ${p.website ? `<button class="btn" data-url="${esc(p.website)}">${t("website")}</button>` : ""}
+        ${p.status === "installed" && !activeInstallStates()[p.id] ? `<button class="btn danger" data-uninstall="${p.id}">${icon("trash")}${t("uninstall")}</button>
+          ${updateOf(p.id) ? `<button class="btn" data-update="${p.id}">${icon("update")}${t("upd_one")}</button>` : ""}` : ""}
         <button class="btn primary" data-close>${t("close")}</button>
       </div>`);
   }
@@ -1621,7 +1717,9 @@
             <span class="muted" style="font-size:13px">${countText}</span>
             ${ghCount > 0 ? `<button type="button" class="info-icon-btn" data-pinfo="${p.id}" title="${esc(t("added_repos_tooltip", { list: repoList }))}" aria-label="${esc(t("added_repos_tooltip", { list: repoList }))}">${icon("info", "i-sm")}</button>` : ""}
           </div>
-          <span class="toolbar">${act ? "" : `<button class="btn small primary" data-pact="activate" data-pid="${p.id}">${t("activate")}</button>`}
+          <span class="toolbar"><button class="btn small primary" data-pact="apply" data-pid="${p.id}">${icon("play")}${t("pl_apply")}</button>
+            <button class="btn small" data-pact="save-tweaks" data-pid="${p.id}">${t("pl_save")}</button></span>
+          <span class="toolbar">${act ? "" : `<button class="btn small" data-pact="activate" data-pid="${p.id}">${t("activate")}</button>`}
             <button class="btn small" data-pact="rename" data-pid="${p.id}">${t("rename")}</button>
             <button class="btn small" data-pact="duplicate" data-pid="${p.id}">${t("duplicate")}</button>
             ${S.boot.native_dialogs ? `<button class="btn small" data-pact="export" data-pid="${p.id}">${t("export")}</button>` : ""}
@@ -1635,8 +1733,77 @@
     S.boot.profiles = b.profiles; S.boot.active = b.active; S.boot.settings = b.settings; S.boot.backup_dir = b.backup_dir;
   }
 
+  // What applying a profile would do, with a checkbox for everything that changes something. Risky tweaks start unticked.
+  async function planProfile(pid) {
+    // Until a running job ends, the plan would offer again what that job is already doing.
+    if (Object.values(S.jobs).some((j) => ["install", "tweaks", "restore"].includes(j.kind) && ["running", "queued"].includes(j.state)) || S.planStarting) return toast(t("pl_busy"), true);
+    modal(`<p style="margin:0" id="plan-loading">${t("pl_loading")}</p><div class="skeleton"></div><div class="actions"><button class="btn" data-close>${t("cancel")}</button></div>`);
+    let P;
+    try { P = await api("profile_plan", pid); } catch (e) { closeModal(); throw e; }
+    if (!$("#plan-loading")) return;                 // closed while waiting
+    if (!P.ok) { closeModal(); return toast(P.error === "scanning" ? t("pl_scanning") : P.error, true); }
+    const apps = P.apps.filter((a) => ["install", "alternative"].includes(a.action));
+    const tweaks = P.tweaks.filter((x) => x.action === "apply"), admin = P.tweaks.filter((x) => x.action === "needs_admin");
+    const ready = [...P.apps.filter((a) => a.action === "installed").map((a) => a.to_name || a.name), ...P.tweaks.filter((x) => x.action === "active").map((x) => L(x.name))];
+    const reason = (r) => t("pl_r_" + r.action, { n: r.to_name || "", m: (r.managers || []).join("/") });
+    const blocked = [...P.apps.filter((a) => ["duplicate", "needs_manager", "unsupported", "unknown"].includes(a.action)).map((a) => [a.name, reason(a)]),
+      ...P.tweaks.filter((x) => ["skip", "other_os", "unknown"].includes(x.action)).map((x) => [L(x.name), reason(x)])];
+    const group = (key, n, body) => n ? `<section><h3 class="group-title">${t(key, { n })}</h3>${body}</section>` : "";
+    const fold = (key, n, body) => n ? `<details><summary>${t(key, { n })}</summary><div class="muted">${body}</div></details>` : "";
+    const restarts = [...new Set(tweaks.map((x) => x.restart).filter(Boolean))];
+    const body = [
+      group("pl_apps", apps.length, apps.map((a) => `<label class="check"><input type="checkbox" data-pl-app="${esc(a.id)}" checked>
+        <span><strong>${esc(a.to_name || a.name)}</strong>${a.to_name ? ` <span class="muted">${esc(t("pl_for", { n: a.name }))}</span>` : ""}${a.asks ? ` <span class="tag warn">${t("pl_asks")}</span>` : ""}${a.custom ? ` <span class="tag">${t("custom_badge")}</span>` : ""}
+        <small class="mono">${esc(a.source)}</small></span></label>`).join("")),
+      group("pl_tweaks", tweaks.length, tweaks.map((x) => `<label class="check"><input type="checkbox" data-pl-tweak="${esc(x.id)}" ${x.risk === "low" ? "checked" : ""}>
+        <span><strong>${esc(L(x.name))}</strong>${x.risk !== "low" ? ` <span class="tag warn">${t(x.risk === "high" ? "risky_high" : "risky")}</span><small>${esc(L(x.warn) || t("risky_confirm"))}</small>` : ""}</span></label>`).join("")
+        + (restarts.length ? `<small class="muted">${esc(t("restart_note", { x: restarts.join(", ") }))}</small>` : "")),
+      group("pl_admin", admin.length, `<p class="muted" style="margin:0 0 8px">${esc(admin.map((x) => L(x.name)).join(", "))}<br>${t("pl_admin_d")}</p>
+        <button class="btn small" data-act="elevate">${icon("shield")}${t("admin_relaunch_btn")}</button>`),
+      fold("pl_ready", ready.length, esc(ready.join(", "))),
+      fold("pl_blocked", blocked.length, blocked.map(([n, why]) => `<div>${esc(n)}: ${esc(why)}</div>`).join("")),
+    ].join("");
+    const todo = apps.length + tweaks.length;
+    const lead = todo ? t("pl_sub") : !P.apps.length && !P.tweaks.length ? t("pl_empty") : !admin.length && !blocked.length ? t("pl_same") : "";
+    modal(`<h2>${esc(t("pl_title", { n: P.name }))}</h2>${lead ? `<p class="muted" style="margin:0">${lead}</p>` : ""}
+      <div class="plan">${body}</div>
+      <div class="actions"><button class="btn" data-close>${t(todo ? "cancel" : "close")}</button>${todo ? `<button class="btn primary" data-act="plan-run" data-pid="${esc(P.id)}"></button>` : ""}</div>`);
+    countPlan();
+  }
+  const planTicked = (attr) => [...document.querySelectorAll(`.plan [data-pl-${attr}]:checked`)].map((c) => c.getAttribute("data-pl-" + attr));
+  function countPlan() {
+    const btn = $("[data-act=plan-run]"), n = planTicked("app").length + planTicked("tweak").length;
+    if (btn) { btn.textContent = t("pl_run", { n }); btn.disabled = !n; }
+  }
+  async function runPlan(pid) {
+    if (S.planStarting) return;
+    const apps = planTicked("app"), tweaks = planTicked("tweak");
+    S.planStarting = true;                           // the plan is checked once more first, which can take a while
+    modal(`<p style="margin:0" id="plan-starting">${t("pl_starting")}</p><div class="skeleton"></div>`);
+    let r;
+    try { r = await api("profile_apply", pid, apps, tweaks); }
+    finally { S.planStarting = false; if ($("#plan-starting")) closeModal(); }
+    if (!r.ok) return toast(r.error === "scanning" ? t("pl_scanning") : t("pl_same"), true);
+    r.jobs.forEach((j) => { if (!S.jobs[j.id]) upsertJob(j); });
+    S.dockJob = r.jobs[0].id;
+    S.dockOpen = true;
+    renderDock();
+  }
+  async function saveTweaksToProfile(p) {
+    if (p.tweaks.length && !(await confirmBox(t("pl_save_confirm", { n: p.name })))) return;
+    modal(`<p style="margin:0" id="tweaks-reading">${t("pl_reading")}</p><div class="skeleton"></div>`);
+    let r;
+    try { r = await api("profile_save_tweaks", p.id); } finally { if ($("#tweaks-reading")) closeModal(); }
+    if (!r.ok) return toast(r.error, true);
+    await refreshBoot();
+    if (S.view === "profiles") viewProfiles();
+    toast(t("pl_saved", { n: r.count }));
+  }
+
   async function profileAction(act, pid) {
     const p = S.boot.profiles.find((x) => x.id === pid);
+    if (act === "apply") return planProfile(pid);
+    if (act === "save-tweaks") return saveTweaksToProfile(p);
     if (act === "activate") await api("profile_activate", pid);
     else if (act === "rename") { const n = await promptBox(t("rename"), p.name); if (!n) return; await api("profile_update", pid, { name: n }); }
     else if (act === "duplicate") await api("profile_create", p.name + " 2", pid);
@@ -1756,14 +1923,14 @@
     const queued = Object.values(S.jobs).filter((x) => x.state === "queued").length;
     const done = j.items.filter((i) => ["done", "failed", "skipped"].includes(i.state)).length;
     dock.innerHTML = `<div class="dock-bar">
-      <span class="t">${jobTitle(j)} · ${t("js_" + j.state)}${queued && j.state !== "queued" ? ` <span class="muted">(+${queued})</span>` : ""}</span>
+      <span class="t">${jobTitle(j)} · ${t("js_" + jobOutcome(j))}${queued && j.state !== "queued" ? ` <span class="muted">(+${queued})</span>` : ""}</span>
       <span class="mono muted">${done}/${j.items.length}</span>
       <span class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(j.progress * 100)}"><i style="width:${Math.round(j.progress * 100)}%"></i></span>
       ${active ? `<button class="btn small" data-act="cancel-job">${t("stop")}</button>` : `<button class="btn small ghost" data-act="dismiss-job">${t("dismiss")}</button>`}
       <button class="btn small ghost" data-act="toggle-dock" aria-expanded="${S.dockOpen}">${icon(S.dockOpen ? "down" : "up")}${t("show_log")}</button>
     </div>
     ${S.dockOpen ? `<div class="dock-body"><div class="dock-items">${j.items.map((i) => `<div><span class="st ${i.state}">${{ done: "✓", failed: "✗", running: "●", queued: "·", skipped: "↷" }[i.state] || "·"}</span>
-      <span class="nm">${esc(typeof i.name === "object" ? L(i.name) : i.name)}</span><span class="note">${esc(i.note && i.note.length < 30 ? i.note : "")}</span></div>`).join("")}</div>
+      <span class="nm">${esc(typeof i.name === "object" ? L(i.name) : i.name)}</span><span class="note">${esc(noteText(i.note) !== i.note || (i.note || "").length < 30 ? noteText(i.note) : "")}</span></div>`).join("")}</div>
       <pre class="log" id="log"></pre></div>` : ""}`;
     if (S.dockOpen) {
       const log = $("#log");
@@ -1816,11 +1983,13 @@
 
   // ================================================================== delegated input
   document.addEventListener("click", async (e) => {
-    const el = e.target.closest("[data-nav],[data-act],[data-preset],[data-show],[data-cat],[data-tcat],[data-tcat-card],[data-tshow],[data-layout],[data-tlayout],[data-detail],[data-url],[data-close],[data-parts],[data-pres],[data-mres],[data-bmode],[data-rpick],[data-open],[data-pact],[data-set-style],[data-set-theme],[data-lang],[data-accent],[data-prefer],[data-tweak-run],[data-tweak-do],[data-startup-del],[data-startup-reveal],[data-startup-vt],[data-sshow],[data-toggle-timeout-panel],[data-close-timeout-panel],[data-select-timeout],[data-apply-timeout],.row[data-pkg],.app-card[data-pkg],.tweak-card[data-tweak-row],.tweak-list-item[data-tweak-row]");
+    const el = e.target.closest("[data-nav],[data-act],[data-update],[data-uninstall],[data-preset],[data-show],[data-cat],[data-tcat],[data-tcat-card],[data-tshow],[data-layout],[data-tlayout],[data-detail],[data-url],[data-close],[data-parts],[data-pres],[data-mres],[data-bmode],[data-rpick],[data-open],[data-pact],[data-set-style],[data-set-theme],[data-lang],[data-accent],[data-prefer],[data-tweak-run],[data-tweak-do],[data-startup-del],[data-startup-reveal],[data-startup-vt],[data-sshow],[data-toggle-timeout-panel],[data-close-timeout-panel],[data-select-timeout],[data-apply-timeout],.row[data-pkg],.app-card[data-pkg],.tweak-card[data-tweak-row],.tweak-list-item[data-tweak-row]");
     if (!el) { if (e.target.id === "modal") closeModal(); return; }
     const d = el.dataset;
     try {
       if (d.nav) return go(d.nav);
+      if (d.update) return installUpdates([d.update]);
+      if (d.uninstall) return uninstallApp(d.uninstall);
       if (d.layout) {
         S.f.layout = d.layout;
         localSet("ks_app_layout", d.layout);
@@ -2007,6 +2176,9 @@
           await loadCatalog();
           return renderList();
         }
+        case "updates-check": return api("updates_check").then(setUpdates);
+        case "update-all": return installUpdates(S.updates.items.map((u) => u.id));
+        case "plan-run": return runPlan(d.pid);
         case "install": return startInstall();
         case "download": { let dest = ""; if (S.boot.native_dialogs) { dest = await api("pick_folder", ""); if (!dest) return; } return api("install", selectedUsable(), "download", dest); }
         case "export-script": return exportScript();
@@ -2042,6 +2214,7 @@
 
   document.addEventListener("change", (e) => {
     const el = e.target;
+    if (el.dataset.plApp || el.dataset.plTweak) return countPlan();
     if (el.dataset.tweak) return runTweak(el.dataset.tweak, el.checked ? "apply" : "revert");
     if (el.dataset.startupToggle) return startupToggle(el.dataset.startupToggle, el.checked);
     if (el.dataset.startupStart) return startupSetStart(el.dataset.startupStart, el.value);

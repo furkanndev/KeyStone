@@ -1,8 +1,10 @@
 """Homebrew backend (formulae and casks)."""
 from __future__ import annotations
 
+import json
+
 from ..core import proc
-from .base import LineFn, PackageManager, Source
+from .base import CheckFailed, LineFn, Outdated, PackageManager, Source
 
 BREW_INSTALL = ('/bin/bash -c "$(curl -fsSL '
                 'https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"')
@@ -32,6 +34,24 @@ class Brew(PackageManager):
     def key(self, src: Source) -> str:
         # "python@3.13" installs as "python@3.13"; taps like "homebrew/cask/x" end in x.
         return f"{'cask' if src.kind == 'cask' else 'formula'}:{src.id.split('/')[-1].lower()}"
+
+    def outdated(self) -> list[Outdated]:
+        p = self.path()
+        if not p:
+            raise CheckFailed("brew not found")
+        proc.run([p, "update", "--quiet"], timeout=180)      # best effort: without it the last known index is used
+        out = proc.run([p, "outdated", "--json=v2"], timeout=120).out
+        try:
+            data, _ = json.JSONDecoder().raw_decode(out, out.index("{"))
+        except ValueError as exc:
+            raise CheckFailed(out.strip()[-200:] or "no answer") from exc
+        return [Outdated(Source("brew", x["name"], kind), x["name"], (x.get("installed_versions") or [""])[-1],
+                         str(x.get("current_version") or ""))
+                for group, kind in (("formulae", "formula"), ("casks", "cask"))
+                for x in data.get(group, []) if not x.get("pinned")]
+
+    def lists_app(self, src: Source) -> bool:
+        return src.kind == "cask"
 
     def prepare(self, on_line: LineFn, token: proc.CancelToken | None = None) -> None:
         on_line("$ brew update")

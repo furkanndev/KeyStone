@@ -156,17 +156,19 @@ class JobManager:
     # =========================================================================
     # Install
     # =========================================================================
-    def install(self, pkg_ids: list[str], mode: str = "install", dest: str = "") -> dict:
-        cat = catalog.by_id(self.custom_apps_fn())
+    def install(self, pkg_ids: list[str], mode: str = "install", dest: str = "",
+                custom: list[dict] | None = None) -> dict:
+        """``custom``: the GitHub apps to know about; the active profile's when not given."""
+        custom = self.custom_apps_fn() if custom is None else custom
+        cat = catalog.by_id(custom)
         items = [{"id": p, "name": cat[p]["name"]} for p in pkg_ids if p in cat]
-        title = {"install": "install", "download": "download", "upgrade": "upgrade", "uninstall": "uninstall"}[mode]
+        title = {"install": "install", "download": "download"}[mode]
         job = Job("install", title, items)
-        return self.submit(job, lambda j: self._run_install(j, mode, dest))
+        return self.submit(job, lambda j: self._run_install(j, mode, dest, custom))
 
-    def _run_install(self, job: Job, mode: str, dest: str) -> None:
+    def _run_install(self, job: Job, mode: str, dest: str, custom: list[dict]) -> None:
         mgrs = self.managers_fn()
         prefer = self.settings_fn().get("prefer", "native")
-        custom = self.custom_apps_fn()
         plan: dict[str, list[Source]] = {}
         for pid in job.order:
             srcs = catalog.first_source(pid, self.info, mgrs, prefer, custom_apps=custom)
@@ -174,7 +176,6 @@ class JobManager:
                 self._item(job, pid, "skipped", "unsupported")
             plan[pid] = srcs
         prepared: set[str] = set()
-        before = {}
 
         def installed_now(pm: str) -> set[str]:
             return mgrs[pm].installed() if pm in mgrs else set()
@@ -183,7 +184,7 @@ class JobManager:
         # (manager, kind) using each package's preferred source; per-package
         # fallback afterwards for whatever did not land.
         pending = [p for p in job.order if plan[p]]
-        if mode in ("install", "upgrade", "uninstall"):
+        if mode == "install":
             groups: dict[tuple[str, str], list[str]] = {}
             for pid in pending:
                 s = plan[pid][0]
@@ -193,32 +194,17 @@ class JobManager:
             for (pm, kind), pids in groups.items():
                 job.token.check()
                 m = mgrs[pm]
-                if pm not in prepared and mode == "install":
+                if pm not in prepared:
                     m.prepare(lambda ln: self._line(job, ln), job.token)
                     prepared.add(pm)
-                if pm not in before:
-                    before[pm] = installed_now(pm)
                 for pid in pids:
                     self._item(job, pid, "running")
                 srcs = [plan[p][0] for p in pids]
                 self._line(job, f"▶ {m.label}: {', '.join(s.id for s in srcs)}")
-                if mode == "install":
-                    ok, why = m.install(srcs, lambda ln: self._line(job, ln), job.token)
-                else:
-                    cmd = (m.upgrade_cmd if mode == "upgrade" else m.uninstall_cmd)(srcs)
-                    if not cmd:
-                        continue
-                    if m.needs_root:
-                        cmd = proc.elevate(cmd)
-                    self._line(job, f"$ {proc.join(cmd)}")
-                    ok = proc.stream(cmd, lambda ln: self._line(job, ln), job.token,
-                                     env=proc.elevated_env() if m.needs_root else None) == 0
-                    why = ""
+                _, why = m.install(srcs, lambda ln: self._line(job, ln), job.token)
                 now = installed_now(pm)
                 for pid, s in zip(pids, srcs):
-                    present = m.key(s) in now
-                    good = (not present) if mode == "uninstall" else present or (ok and mode == "upgrade")
-                    if good:
+                    if m.key(s) in now:
                         self._item(job, pid, "done", s.label())
                         pending.remove(pid)
                     elif why == "auth":
@@ -266,17 +252,85 @@ class JobManager:
                     y.unlink(missing_ok=True)
                 return m.ok(code, ""), s.label()
             return False, "download-unsupported"
-        if mode == "install":
-            ok, why = m.install([s], log, job.token)
-            return ok, s.label() if ok else why
-        cmd = (m.upgrade_cmd if mode == "upgrade" else m.uninstall_cmd)([s])
-        if not cmd:
-            return False, "unsupported"
-        if m.needs_root:
-            cmd = proc.elevate(cmd)
-        log(f"$ {proc.join(cmd)}")
-        code = proc.stream(cmd, log, job.token, env=proc.elevated_env() if m.needs_root else None)
-        return m.ok(code, ""), s.label()
+        ok, why = m.install([s], log, job.token)
+        return ok, s.label() if ok else why
+
+    # =========================================================================
+    # Upgrade / uninstall
+    # =========================================================================
+    def change(self, mode: str, entries: list[dict]) -> dict:
+        """``upgrade`` or ``uninstall`` the exact ``sources`` of each entry (see ``updates.collect``)."""
+        if mode not in ("upgrade", "uninstall"):
+            raise KeyError(mode)
+        job = Job("install", mode, [{"id": e["id"], "name": e["name"]} for e in entries])
+        return self.submit(job, lambda j: self._run_change(j, mode, {e["id"]: list(e["sources"]) for e in entries}))
+
+    def _run_change(self, job: Job, mode: str, sources: dict[str, list[Source]]) -> None:
+        mgrs = self.managers_fn()
+        results: dict[str, list[tuple[bool, str]]] = {pid: [] for pid in sources}
+
+        def settle(pid: str, ok: bool, why: str) -> None:
+            """Record one source; the app is finished once all of its sources are."""
+            results[pid].append((ok, why))
+            if len(results[pid]) == len(sources[pid]):
+                bad = [w for good, w in results[pid] if not good]
+                notes = [w for _, w in results[pid] if w]
+                self._item(job, pid, "failed" if bad else "done", (bad or notes or [sources[pid][0].label()])[0])
+
+        # One command per manager where it takes several packages, so there is one password prompt.
+        steps: list[tuple[str, list[tuple[str, Source]]]] = []
+        groups: dict[tuple[str, str], list[tuple[str, Source]]] = {}
+        for pid, srcs in sources.items():
+            for s in srcs:
+                if s.pm not in mgrs:
+                    settle(pid, False, "no-manager")
+                elif not mgrs[s.pm].batch:
+                    steps.append((s.pm, [(pid, s)]))
+                elif (s.pm, s.kind) in groups:
+                    groups[(s.pm, s.kind)].append((pid, s))
+                else:
+                    groups[(s.pm, s.kind)] = [(pid, s)]
+                    steps.append((s.pm, groups[(s.pm, s.kind)]))
+
+        finished: list[tuple[str, list[tuple[str, Source]], bool, str]] = []
+        for pm, todo in steps:
+            job.token.check()
+            m = mgrs[pm]
+            for pid, _ in todo:
+                self._item(job, pid, "running")
+            cmd = (m.upgrade_cmd if mode == "upgrade" else m.uninstall_cmd)([s for _, s in todo])
+            if not cmd:
+                ok, why = False, "unsupported"
+            else:
+                if m.needs_root:
+                    cmd = proc.elevate(cmd)
+                self._line(job, f"$ {proc.join(cmd)}")
+                ok, why = m.change_result(proc.stream(cmd, lambda ln: self._line(job, ln), job.token,
+                                                      env=proc.elevated_env() or None))
+            if mode == "uninstall":
+                finished.append((pm, todo, ok, why))      # judged below, by what is really gone
+                continue
+            behind = set() if ok else self._still_outdated(m, todo)
+            for pid, s in todo:
+                good = ok or m.key(s) not in behind
+                settle(pid, good, why if ok or not good else "")
+
+        left = {pm: mgrs[pm].installed() for pm in {f[0] for f in finished}}
+        for pm, todo, ok, why in finished:
+            for pid, s in todo:
+                gone = mgrs[pm].key(s) not in left[pm] if left[pm] else ok      # no list: trust the exit code
+                settle(pid, gone, why if ok == gone else "" if gone else "still_installed")
+
+    @staticmethod
+    def _still_outdated(m: PackageManager, todo: list[tuple[str, Source]]) -> set[str]:
+        """After a failed command: which of its packages were not upgraded. All of them when that cannot be told."""
+        keys = {m.key(s) for _, s in todo}
+        if len(todo) == 1:
+            return keys
+        try:
+            return keys & {m.key(o.source) for o in m.outdated()}
+        except Exception:
+            return keys
 
     def _download_source(self, job: Job, s: Source, dest: str, mode: str = "install") -> tuple[bool, str]:
         """Failures stay on this source, so the next one (or manual download) can take over."""

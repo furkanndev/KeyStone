@@ -5,7 +5,9 @@
     keystone info                  show detected system and package managers
     keystone list [--installed]    list catalogue apps available on this OS
     keystone install ID [ID...]    install apps without the GUI
+    keystone update [ID...|--all]  show app updates, or install them
     keystone profile NAME install  install a saved profile's apps
+    keystone profile NAME apply    install its apps and switch its tweaks on (--plan: only show)
     keystone backup [-o DIR] [--items a,b] [--password]
     keystone restore FILE [--password] [--items a,b]
     keystone tweaks [apply|revert ID...]
@@ -20,10 +22,13 @@ import threading
 from . import __version__
 
 
-def _wait(api, snap: dict) -> int:
-    """Block until the job (and any follow-up jobs) finish, printing its log."""
+def _wait(api, *snaps: dict) -> int:
+    """Block until the jobs (and any follow-up jobs) finish, printing their log."""
+    if any("id" not in s for s in snaps):       # refused by the API, e.g. nothing to do
+        print(next(s for s in snaps if "id" not in s).get("error", "nothing to do"), file=sys.stderr)
+        return 1
     done = threading.Event()
-    watching = {snap["id"]}
+    watching = {s["id"] for s in snaps}
     failed = False
 
     def on(ev: dict) -> None:
@@ -35,12 +40,16 @@ def _wait(api, snap: dict) -> int:
             if j["state"] in ("queued", "running"):
                 watching.add(j["id"])
             elif j["id"] in watching and j["state"] in ("done", "failed", "cancelled"):
-                failed |= j["state"] != "done"
+                failed |= j["state"] != "done" or (j["title"] == "upgrade" and any(i["state"] == "failed" for i in j["items"]))
                 watching.discard(j["id"])
                 if not watching:
                     done.set()
 
     api.subscribe(on)
+    for s in snaps:                             # one may have ended before we were listening
+        job = api.jobs.jobs[s["id"]]
+        if job.ended or job.state == "cancelled":
+            on({"type": "job", "job": job.snapshot()})
     try:
         while not done.wait(0.5):
             pass
@@ -50,6 +59,22 @@ def _wait(api, snap: dict) -> int:
         done.wait(10)
         return 130
     return 1 if failed else 0
+
+
+def _apply_profile(api, prof: dict, only_plan: bool) -> int:
+    plan = api.profile_plan(prof["id"])
+    if not plan["ok"]:
+        print(plan["error"], file=sys.stderr)
+        return 1
+    risky = {t["id"] for t in plan["tweaks"] if t["action"] == "apply" and t["risk"] != "low"}
+    for r in plan["apps"]:
+        print(f"{r['action']:<14} {r['id']}" + (f" -> {r['to']}" if r.get("to") else "") + (f"  ({r['source']})" if r.get("source") else ""))
+    for r in plan["tweaks"]:
+        print(f"{'risky, skipped' if r['id'] in risky else r['action']:<14} {r['id']}")
+    if only_plan:
+        return 0
+    r = api.profile_apply(prof["id"], [a["id"] for a in plan["apps"]], [t["id"] for t in plan["tweaks"] if t["id"] not in risky])
+    return _wait(api, *r["jobs"]) if r["ok"] else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -73,9 +98,13 @@ def main(argv: list[str] | None = None) -> int:
     p_list.add_argument("--installed", action="store_true")
     p_inst = sub.add_parser("install")
     p_inst.add_argument("ids", nargs="+")
+    p_upd = sub.add_parser("update")
+    p_upd.add_argument("ids", nargs="*")
+    p_upd.add_argument("--all", action="store_true")
     p_prof = sub.add_parser("profile")
     p_prof.add_argument("name")
-    p_prof.add_argument("action", choices=["install", "tweaks", "show"])
+    p_prof.add_argument("action", choices=["install", "tweaks", "apply", "show"])
+    p_prof.add_argument("--plan", action="store_true", help="with apply: only show what would happen")
     p_bak = sub.add_parser("backup")
     p_bak.add_argument("-o", "--output", default="")
     p_bak.add_argument("--items", default="")
@@ -127,6 +156,16 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "install":
         return _wait(api, api.install(args.ids))
+    if args.cmd == "update":
+        api._find_updates()
+        st = api.updates_status()
+        for label in st["failed"]:
+            print(f"could not check: {label}", file=sys.stderr)
+        if not (args.ids or args.all):
+            for e in st["items"]:
+                print(f"{e['id']:<40} {e['installed'] or '?'} -> {e['latest']}")
+            return 1 if st["state"] == "error" else 0
+        return _wait(api, api.updates_install([e["id"] for e in st["items"]] if args.all else args.ids))
     if args.cmd == "profile":
         prof = next((p for p in api.store.profiles() if p["name"].lower() == args.name.lower()), None)
         if not prof:
@@ -135,6 +174,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.action == "show":
             print(prof)
             return 0
+        if args.action == "apply":
+            return _apply_profile(api, prof, args.plan)
         if args.action == "install":
             return _wait(api, api.install(prof["apps"]))
         return _wait(api, api.tweaks_run([t for t in prof["tweaks"]], "apply"))

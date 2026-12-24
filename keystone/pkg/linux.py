@@ -2,14 +2,24 @@
 and flatpak / snap (universal)."""
 from __future__ import annotations
 
-from ..core import proc
-from .base import LineFn, PackageManager, Source
-
+import re
 import shlex
+
+from ..core import proc
+from ..core.system import which
+from .base import CheckFailed, LineFn, Outdated, PackageManager, Source
 
 proc_quote = shlex.quote
 
 FLATHUB = "https://dl.flathub.org/repo/flathub.flatpakrepo"
+
+
+def _ask(cmd: list[str], ok: tuple[int, ...] = (0,)) -> list[str]:
+    """Output lines of a read-only update query; any other exit code means the answer cannot be trusted."""
+    r = proc.run(cmd, timeout=180)
+    if r.code not in ok:
+        raise CheckFailed(r.out.strip()[-200:] or f"exit {r.code}")
+    return r.out.splitlines()
 
 
 class Apt(PackageManager):
@@ -27,6 +37,15 @@ class Apt(PackageManager):
         return ["sh", "-c", "export DEBIAN_FRONTEND=noninteractive; apt-get update -q && "
                 f"apt-get install -y -q {ids}"]
 
+    def outdated(self):
+        rows = (re.match(r"([^/\s]+)/\S+ (\S+) \S+ \[.*?(\S+)\]$", ln.strip()) for ln in _ask(["apt", "list", "--upgradable"]))
+        return [Outdated(Source("apt", m[1]), m[1], m[3], m[2]) for m in rows if m]
+
+    def upgrade_cmd(self, sources):
+        ids = " ".join(proc_quote(s.id) for s in sources)
+        return ["sh", "-c", "export DEBIAN_FRONTEND=noninteractive; apt-get update -q && "
+                f"apt-get install --only-upgrade -y -q {ids}"]
+
     def uninstall_cmd(self, sources):
         return ["apt-get", "remove", "-y", *[s.id for s in sources]]
 
@@ -43,6 +62,20 @@ class Dnf(PackageManager):
     def install_cmd(self, sources: list[Source]) -> list[str]:
         return ["dnf", "install", "-y", *[s.id for s in sources]]
 
+    def outdated(self):
+        found = []
+        for ln in _ask(["dnf", "-q", "check-update"], ok=(0, 100)):      # 100 = there are updates
+            if ln.startswith("Obsoleting"):
+                break
+            cols = ln.split()
+            if len(cols) == 3 and "." in cols[0]:
+                name = cols[0].rsplit(".", 1)[0]
+                found.append(Outdated(Source("dnf", name), name, "", cols[1]))
+        return found
+
+    def upgrade_cmd(self, sources):
+        return ["dnf", "upgrade", "-y", *[s.id for s in sources]]
+
     def uninstall_cmd(self, sources):
         return ["dnf", "remove", "-y", *[s.id for s in sources]]
 
@@ -52,6 +85,13 @@ class Zypper(Dnf):
 
     def install_cmd(self, sources: list[Source]) -> list[str]:
         return ["zypper", "--non-interactive", "install", *[s.id for s in sources]]
+
+    def outdated(self):
+        rows = ([c.strip() for c in ln.split("|")] for ln in _ask(["zypper", "--non-interactive", "list-updates"]))
+        return [Outdated(Source("zypper", c[2]), c[2], c[3], c[4]) for c in rows if len(c) == 6 and c[0].startswith("v")]
+
+    def upgrade_cmd(self, sources):
+        return ["zypper", "--non-interactive", "update", *[s.id for s in sources]]
 
     def uninstall_cmd(self, sources):
         return ["zypper", "--non-interactive", "remove", *[s.id for s in sources]]
@@ -68,6 +108,15 @@ class Pacman(PackageManager):
     def install_cmd(self, sources: list[Source]) -> list[str]:
         # Arch does not support partial upgrades: sync + upgrade + install together.
         return ["pacman", "-Syu", "--needed", "--noconfirm", *[s.id for s in sources]]
+
+    def outdated(self):
+        # checkupdates (pacman-contrib) asks the mirrors without touching the system database; exit 2 = nothing new.
+        lines = _ask(["checkupdates"], ok=(0, 2)) if which("checkupdates") else _ask(["pacman", "-Qu"], ok=(0, 1))
+        rows = (re.fullmatch(r"(\S+) (\S+) -> (\S+)", ln.strip()) for ln in lines)     # ignored packages end in "[ignored]"
+        return [Outdated(Source("pacman", m[1]), m[1], m[2], m[3]) for m in rows if m]
+
+    def upgrade_cmd(self, sources):
+        return ["pacman", "-Syu", "--noconfirm", *[s.id for s in sources]]      # no partial upgrades, as above
 
     def uninstall_cmd(self, sources):
         return ["pacman", "-R", "--noconfirm", *[s.id for s in sources]]
@@ -90,8 +139,20 @@ class Flatpak(PackageManager):
     def install_cmd(self, sources: list[Source]) -> list[str]:
         return ["flatpak", "install", "--user", "-y", "--noninteractive", "flathub", *[s.id for s in sources]]
 
+    def outdated(self):
+        rows = (ln.split("\t") for ln in _ask(["flatpak", "remote-ls", "--updates", "--app", "--columns=application,name,version"]))
+        return [Outdated(Source("flatpak", c[0].strip()), c[1].strip() or c[0].strip(), "", (c[2] if len(c) > 2 else "").strip())
+                for c in rows if len(c) > 1 and "." in c[0]]
+
+    def lists_app(self, src):
+        return True
+
+    # No --user here: the app may have been installed for the whole system by something else.
+    def upgrade_cmd(self, sources):
+        return ["flatpak", "update", "-y", "--noninteractive", *[s.id for s in sources]]
+
     def uninstall_cmd(self, sources):
-        return ["flatpak", "uninstall", "--user", "-y", "--noninteractive", *[s.id for s in sources]]
+        return ["flatpak", "uninstall", "-y", "--noninteractive", *[s.id for s in sources]]
 
 
 class Snap(PackageManager):
@@ -105,6 +166,16 @@ class Snap(PackageManager):
     def install_cmd(self, sources: list[Source]) -> list[str]:
         (src,) = sources
         return ["snap", "install", src.id, *(["--classic"] if src.kind == "classic" else [])]
+
+    def outdated(self):
+        rows = [ln.split() for ln in _ask(["snap", "refresh", "--list"])[1:]]        # one line only = all up to date
+        return [Outdated(Source("snap", c[0]), c[0], "", c[1]) for c in rows if len(c) > 2]
+
+    def lists_app(self, src):
+        return True
+
+    def upgrade_cmd(self, sources):
+        return ["snap", "refresh", sources[0].id]
 
     def uninstall_cmd(self, sources):
         return ["snap", "remove", sources[0].id]

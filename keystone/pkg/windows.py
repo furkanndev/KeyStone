@@ -5,10 +5,11 @@ import json
 import os
 import re
 import tempfile
+import time
 
 from ..core import proc
 from ..core.system import which
-from .base import PackageManager, Source
+from .base import CheckFailed, Outdated, PackageManager, Source
 
 # winget exit codes that mean "nothing to do" rather than failure.
 WINGET_OK = {
@@ -20,6 +21,13 @@ WINGET_OK = {
     3010,                      # success, reboot required
 }
 
+# Codes that decide an upgrade or uninstall (`winget error <code>` explains each).
+REBOOT = {3010, 1641, 0x8A150109, 0x8A15010B}
+REASONS = {0x8A15002B: "not_applicable", 0x8A150014: "not_found", 0x8A150101: "in_use", 0x8A150103: "in_use",
+           0x8A150102: "busy", 0x8A150105: "disk_full", 0x8A150107: "no_network", 0x8A15010A: "reboot_first",
+           0x8A15010C: "cancelled", 0x8A15010F: "blocked", 0x8A150056: "no_admin"}
+NOTHING_OUTDATED = {0, 0x8A150014, 0x8A15002B}
+
 COMMON = ["--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"]
 
 
@@ -27,6 +35,9 @@ class Winget(PackageManager):
     name = "winget"
     label = "winget"
     binary = "winget"
+
+    def __init__(self) -> None:
+        self._listed: tuple[float, dict[str, str], set[str]] = (float("-inf"), {}, set())    # last export and when
 
     def path(self) -> str | None:
         found = which("winget")
@@ -44,6 +55,13 @@ class Winget(PackageManager):
         p = self.path()
         if not p:
             return set()
+        ids, sources = self._export(p)
+        self._listed = (time.monotonic(), ids, sources)
+        return set(ids) or self._installed_from_list(p)
+
+    @staticmethod
+    def _export(p: str) -> tuple[dict[str, str], set[str]]:
+        """({lower-cased id: id}, source names), both empty when winget cannot export."""
         # `winget export` yields exact PackageIdentifiers — far more reliable
         # than scraping the column layout of `winget list`.
         fd, tmp = tempfile.mkstemp(suffix=".json")
@@ -53,18 +71,33 @@ class Winget(PackageManager):
                       "--disable-interactivity"], timeout=180)
             with open(tmp, encoding="utf-8-sig") as fh:
                 data = json.load(fh)
-            ids = {pkg["PackageIdentifier"].lower()
-                   for src in data.get("Sources", []) for pkg in src.get("Packages", [])}
-            if ids:
-                return ids
+            sources = data.get("Sources", [])
+            return ({pkg["PackageIdentifier"].lower(): pkg["PackageIdentifier"]
+                     for src in sources for pkg in src.get("Packages", [])},
+                    {str((src.get("SourceDetails") or {}).get("Name") or "").lower() for src in sources})
         except Exception:
-            pass
+            return {}, set()
         finally:
             try:
                 os.remove(tmp)
             except OSError:
                 pass
-        return self._installed_from_list(p)
+
+    def outdated(self) -> list[Outdated]:
+        p = self.path()
+        if not p:
+            raise CheckFailed("winget not found")
+        # The export takes as long as the check itself, and a check normally follows a scan that has just made one.
+        when, installed, sources = self._listed
+        if not installed or time.monotonic() - when > 120:
+            installed, sources = self._export(p)
+        r = proc.run([p, "upgrade", "--accept-source-agreements", "--disable-interactivity"], timeout=180)
+        if not installed or (r.code & 0xFFFFFFFF) not in NOTHING_OUTDATED:
+            raise CheckFailed(r.out.strip()[-200:] or f"exit {r.code}")
+        return parse_upgrades(r.out, installed, sources | {"winget", "msstore"})
+
+    def lists_app(self, src: Source) -> bool:
+        return True
 
     @staticmethod
     def _installed_from_list(p: str) -> set[str]:
@@ -98,3 +131,39 @@ class Winget(PackageManager):
             return True
         low = output.lower()
         return "already installed" in low or "found an existing package already installed" in low
+
+    def change_result(self, code: int) -> tuple[bool, str]:
+        code &= 0xFFFFFFFF
+        if code == 0 or code in REBOOT:
+            return True, "reboot" if code else ""
+        return False, REASONS.get(code, f"exit {code}")
+
+
+def parse_upgrades(out: str, installed: dict[str, str], sources: set[str]) -> list[Outdated]:
+    """Rows of the ``winget upgrade`` table.
+
+    The headers are translated and the columns can be a single space apart, so a row is recognised by an id that is
+    known to be installed: the name stands before it, the versions and the source after it.
+    """
+    found: dict[str, Outdated] = {}
+    for line in re.split(r"[\r\n]+", out):
+        words = list(re.finditer(r"\S+", line))
+        hit = None
+        for n, w in enumerate(words):
+            tok = w.group().lower()
+            if tok.endswith("…") and "." in tok:
+                full = [k for k in installed if k.startswith(tok[:-1])]
+                tok = full[0] if len(full) == 1 else ""
+            if tok in installed:
+                hit = (n, w.start(), tok)
+        if not hit:
+            continue
+        n, start, key = hit
+        rest = [w.group() for w in words[n + 1:]]
+        if rest and rest[-1].lower() in sources:
+            rest.pop()
+        if len(rest) < 2 or not re.search(r"\d", rest[-1]):
+            continue
+        pid = installed[key]
+        found.setdefault(key, Outdated(Source("winget", pid), line[:start].strip() or pid, " ".join(rest[:-1]), rest[-1]))
+    return list(found.values())

@@ -5,6 +5,7 @@
 KeyStone gets a freshly installed computer ready from a single screen:
 
 - installs apps silently with the system's own package manager,
+- keeps them up to date and uninstalls the ones you no longer want,
 - applies operating system tweaks and removes bloatware,
 - backs up your settings to one file before a format, encrypted if you want,
 - restores that backup on the new system, even if it runs a different OS.
@@ -39,6 +40,8 @@ On startup KeyStone detects the operating system, package managers and privilege
 - **Linux source preference:** when an app is in both the distro repository and Flathub, a setting decides which one is used.
 - **Presets:** Essentials, Developer, Gaming, AI, Hardware, Database.
 - **Install script:** export your selection as a PowerShell or sh script.
+- **Updates:** the *Updates* filter lists installed apps with a newer version (old → new) and updates one or all of them. The check runs in the background and nothing is updated until you click. Apps outside the catalogue are listed too; on Linux, system packages are not. If a check fails, KeyStone says so instead of showing "up to date".
+- **Uninstall:** from the *Installed* filter or an app's details. The packages that will be removed are named before you confirm.
 
 ### System tweaks: on applies instantly, off reverts
 
@@ -97,6 +100,9 @@ Drivers, codecs, shell extensions, Boot Execute, LSA / Winsock / print providers
 
 Each profile keeps its own selection of apps, tweaks and backup items. App ids are platform independent, so a profile works on every OS. Profiles can be exported and imported as `.ksprofile` files. KeyStone 2.x profiles are migrated automatically on first launch.
 
+- **Save current tweaks** stores the tweaks that are on right now in the profile. The two display-off timers are left out, because a profile keeps on/off and not the chosen time.
+- **Apply this profile** sets a computer up in one go. It first shows a plan: the apps that will be installed and where they come from, the tweaks that will be switched on, what is already in place and what is not possible on this system. Untick anything you do not want. Risky tweaks start unticked, and tweaks that need administrator rights are never attempted without them.
+
 ![Settings](docs/screenshots/settings.png)
 
 ## Installation
@@ -125,7 +131,10 @@ Everything also works without the interface when run from source:
 keystone info                                    # detected system and package managers
 keystone list --installed
 keystone install vscode git firefox
+keystone update                                  # list app updates
+keystone update --all                            # or: keystone update git vscode
 keystone profile Developer install
+keystone profile Developer apply --plan          # apps and tweaks; without --plan it applies them (risky tweaks are skipped)
 keystone backup -o /media/usb --password         # encrypted backup
 keystone restore backup.ksbak --password --plan  # only show what would happen
 keystone tweaks apply show_file_extensions dark_mode
@@ -142,6 +151,8 @@ keystone/
   data/        catalog.json: single source, package ids per platform
   ui/          HTML/CSS/JS interface (no build step), 7 styles × light/dark, TR/EN
   api.py       the one surface the interface calls
+  updates.py   which installed apps have a newer version
+  setup_plan.py  compares a profile with this computer
   jobs.py      job queue + live event stream
   app.py       pywebview window (WebView2 / WKWebView / WebKitGTK)
   server.py    browser mode (127.0.0.1 only, Host check, token required)

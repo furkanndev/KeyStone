@@ -34,6 +34,19 @@ class Source:
 LineFn = Callable[[str], None]
 
 
+@dataclass(frozen=True)
+class Outdated:
+    """An installed package with a newer version available."""
+    source: Source
+    name: str            # as the manager shows it; the package id when it has no better name
+    installed: str       # "" when the manager does not say
+    latest: str
+
+
+class CheckFailed(Exception):
+    """The manager could not tell what is outdated. Never to be shown as "everything is up to date"."""
+
+
 class PackageManager:
     name = ""
     label = ""
@@ -64,6 +77,14 @@ class PackageManager:
         """Normalised key that ``installed()`` returns for ``src``."""
         return src.id.lower()
 
+    def outdated(self) -> list[Outdated]:
+        """Installed packages with a newer version. Raises ``CheckFailed`` when it cannot tell."""
+        return []
+
+    def lists_app(self, src: Source) -> bool:
+        """True when ``src`` is something a person installs, not a library, so it may be listed without a catalogue entry."""
+        return False
+
     # -- actions ---------------------------------------------------------
     def prepare(self, on_line: LineFn, token: proc.CancelToken | None = None) -> None:
         """One-time setup before installs (refresh index, add remotes...)."""
@@ -79,6 +100,12 @@ class PackageManager:
 
     def ok(self, code: int, output: str) -> bool:
         return code == 0
+
+    def change_result(self, code: int) -> tuple[bool, str]:
+        """(success, reason) of an upgrade or uninstall. Stricter than ``ok``: "nothing to do" is not a success here."""
+        if code == 0:
+            return True, ""
+        return False, "auth" if self.needs_root and code in (126, 127) else f"exit {code}"
 
     def install(self, sources: list[Source], on_line: LineFn,
                 token: proc.CancelToken | None = None) -> tuple[bool, str]:

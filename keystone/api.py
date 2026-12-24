@@ -16,14 +16,14 @@ import webbrowser
 from pathlib import Path
 from typing import Callable
 
-from . import __version__, backup, catalog, tweaks, updater
+from . import __version__, backup, catalog, setup_plan, tweaks, updater, updates
 from .backup import archive
 from .core import proc
 from .core.paths import resource
 from .core.system import MACOS, WINDOWS, detect
 from .jobs import JobManager
 from .pkg import github
-from .pkg.registry import managers_for
+from .pkg.registry import managers_for, sources_for
 from .store import Store
 
 
@@ -36,6 +36,11 @@ class Api:
         self._installed: dict[str, set[str]] = {}
         self._scan_lock = threading.Lock()
         self._scanning = False
+        # Updates of installed apps (KeyStone's own update is ``_update`` below). Entries keep their package sources
+        # here and the interface only names ids, so nothing outside this list can be upgraded.
+        self._app_updates: dict = {"state": "idle", "entries": [], "failed": [], "checked": 0}
+        self._app_updates_on = False        # switched on by the first ``updates_check``
+        self._app_updates_run = 0
         self.jobs = JobManager(self.info, self._managers, lambda: self.store.settings, lambda: self.store.custom_apps())
         self.jobs.on_finished.append(self._after_job)
         self.dialogs = None                 # set by the GUI host (pywebview window)
@@ -53,6 +58,9 @@ class Api:
         self.jobs.subscribe(fn)
 
     def _after_job(self, job) -> None:
+        if job.title in ("upgrade", "uninstall"):
+            finished = {i["id"] for i in job.items.values() if i["state"] == "done"}
+            self._set_app_updates(entries=[e for e in self._app_updates["entries"] if e["id"] not in finished])
         if job.kind in ("install",) or (job.kind == "restore"):
             self.scan(force=True)
         if job.kind == "tweaks":
@@ -180,12 +188,73 @@ class Api:
             self._installed = res
             self._scanning = False
             self.jobs.emit({"type": "catalog"})
+            if self._app_updates_on:
+                self._find_updates()
 
         threading.Thread(target=work, daemon=True).start()
         return {"scanning": True}
 
     def install(self, ids: list[str], mode: str = "install", dest: str = "") -> dict:
         return self.jobs.install(ids, mode, dest)
+
+    # -- app updates and uninstall ----------------------------------------------
+    def _set_app_updates(self, **kw) -> None:
+        self._app_updates = {**self._app_updates, **kw}
+        self.jobs.emit({"type": "updates", "updates": self.updates_status()})
+
+    def _find_updates(self) -> None:
+        self._app_updates_run += 1
+        run = self._app_updates_run
+        self._set_app_updates(state="checking")
+        mgrs = self._managers()
+        try:
+            entries, failed = updates.collect(self.info, mgrs, self.store.custom_apps())
+        except Exception:
+            entries, failed = [], [m.label for m in mgrs.values()]
+        if run != self._app_updates_run:
+            return                                      # a newer check has started; this answer is out of date
+        if len(failed) == len(mgrs):                    # nobody answered: keep the last list, do not claim "up to date"
+            self._set_app_updates(state="error", failed=failed)
+        else:
+            self._set_app_updates(state="ready", entries=entries, failed=failed, checked=int(time.time()))
+
+    def updates_status(self) -> dict:
+        u = self._app_updates
+        return {"state": u["state"], "items": [updates.public(e) for e in u["entries"]], "failed": u["failed"],
+                "checked": u["checked"]}
+
+    def updates_check(self) -> dict:
+        """Look for app updates in the background; also turns on the automatic re-check after every scan."""
+        self._app_updates_on = True
+        if not self._scanning and self._app_updates["state"] != "checking":     # a running scan checks when it ends
+            self._app_updates["state"] = "checking"
+            threading.Thread(target=self._find_updates, daemon=True).start()
+        return {**self.updates_status(), "state": "checking"}
+
+    def updates_install(self, ids: list[str]) -> dict:
+        """Upgrade apps from the last check. Ids that are not in it, or are already queued, are ignored."""
+        busy = {i for j in self.jobs.jobs.values() if j.title == "upgrade" and j.state in ("queued", "running")
+                for i in j.order}
+        todo = [e for e in self._app_updates["entries"] if e["id"] in set(ids) - busy]
+        return self.jobs.change("upgrade", todo) if todo else {"ok": False, "error": "nothing to update"}
+
+    def _installed_sources(self, app_id: str) -> tuple[str, list]:
+        pkg = catalog.by_id(self.store.custom_apps()).get(app_id)
+        mgrs = self._managers()
+        return (pkg["name"] if pkg else ""), [
+            s for s in (sources_for(pkg, self.info) if pkg else [])
+            if s.pm in mgrs and mgrs[s.pm].key(s) in self._installed.get(s.pm, set())]
+
+    def uninstall_plan(self, app_id: str) -> dict:
+        """Which packages removing ``app_id`` would remove."""
+        name, sources = self._installed_sources(app_id)
+        return {"ok": bool(sources), "name": name, "packages": [s.label() for s in sources]}
+
+    def uninstall(self, app_id: str) -> dict:
+        name, sources = self._installed_sources(app_id)
+        if not sources:
+            return {"ok": False, "error": "not installed"}
+        return self.jobs.change("uninstall", [{"id": app_id, "name": name, "sources": sources}])
 
     def export_script(self, ids: list[str]) -> dict:
         """Shell / PowerShell script that installs ``ids`` on this OS."""
@@ -516,6 +585,49 @@ class Api:
         self.store.delete(pid)
         self.jobs.emit({"type": "catalog"})
         return True
+
+    def profile_save_tweaks(self, pid: str) -> dict:
+        """Store the tweaks that are on right now in the profile."""
+        p = self.store.get(pid)
+        if not p:
+            return {"ok": False, "error": "unknown profile"}
+        ids = setup_plan.capture_tweaks(self.info, p["tweaks"], tweaks.Backends())
+        self.store.update(pid, tweaks=ids)
+        return {"ok": True, "count": len(set(ids) & set(tweaks.by_id(self.info)))}
+
+    def _wait_for_scan(self, timeout: float = 90) -> bool:
+        if not self._installed and not self._scanning:
+            self.scan()
+        deadline = time.monotonic() + timeout
+        while self._scanning and time.monotonic() < deadline:
+            time.sleep(0.1)
+        return not self._scanning
+
+    def profile_plan(self, pid: str) -> dict:
+        """What applying the profile would do here. Changes nothing."""
+        p = self.store.get(pid)
+        if not p:
+            return {"ok": False, "error": "unknown profile"}
+        if not self._wait_for_scan():
+            return {"ok": False, "error": "scanning"}
+        return {"ok": True, "id": pid, "name": p["name"], **setup_plan.build(
+            self.info, self._managers(), self._installed, p, self.store.settings.get("prefer", "native"), tweaks.Backends())}
+
+    def profile_apply(self, pid: str, apps: list[str], tweak_ids: list[str]) -> dict:
+        """Run the ticked part of the plan: tweaks first, then installs. The plan is made again, so ids that no longer
+        belong to it (or never did) are ignored."""
+        plan = self.profile_plan(pid)
+        if not plan["ok"]:
+            return plan
+        installs, switches = setup_plan.runnable(plan)
+        installs = [to for i, to in installs.items() if i in set(apps)]
+        switches = [i for i in switches if i in set(tweak_ids)]
+        jobs = []
+        if switches:
+            jobs.append(self.jobs.tweaks(switches, "apply"))
+        if installs:
+            jobs.append(self.jobs.install(installs, custom=self.store.custom_apps(pid)))
+        return {"ok": True, "jobs": jobs} if jobs else {"ok": False, "error": "nothing to do"}
 
     def profile_export(self, pid: str) -> str | None:
         p = self.store.get(pid)

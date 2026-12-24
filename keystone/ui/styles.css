@@ -397,6 +397,27 @@ html[data-theme="dark"] .app-card .card-rec {
 .actionbar { position: sticky; bottom: 0; margin: 0 -36px -24px; padding: 14px 36px; background: var(--surface); border-top: 1px solid var(--border); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; z-index: 2; }
 .actionbar strong { font-weight: 600; }
 
+/* app updates, uninstall */
+.ver { font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.upd-row { cursor: default; }
+.upd-row .upd-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upd-row .title { min-width: 0; }
+.upd-row .tag { flex: none; }
+.upd-row > .mono { max-width: 45%; overflow: hidden; display: flex; flex: none; font-size: 13px; }
+.row .desc.err { color: var(--err); }
+.app-card .card-src.has-ver { max-width: none; flex: 1; min-width: 0; }
+.app-card .card-src .ver { white-space: normal; line-height: 1.35; }
+html[data-style="bold"] .list.updates { background: var(--surface); border-radius: 18px; overflow: hidden; }
+.row .info.danger:hover, .app-card .info.danger:hover { color: var(--err); }
+
+/* profile plan */
+.plan { display: flex; flex-direction: column; gap: 16px; max-height: 52vh; overflow: auto; }
+.plan .group-title { margin: 0 0 6px; }
+.plan .check { padding: 5px 0; }
+.plan .check small { display: block; overflow-wrap: anywhere; }
+.plan summary { cursor: pointer; font-weight: 500; padding: 2px 0; }
+.plan details > div { padding: 6px 0 0; font-size: 13px; }
+
 /* cards (backup / profiles / styles) */
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; cursor: pointer; text-align: left; }
@@ -1785,6 +1806,7 @@ html[data-style="flow"] .modal { width: min(480px, 100%); max-height: none; heig
   padding: 30px 28px; animation: flowDrawer .45s var(--ease) both; box-shadow: -30px 0 60px -20px rgba(0, 0, 0, .45); justify-content: flex-start; }
 html[data-style="flow"] .modal h2 { font: 700 24px var(--font-display); letter-spacing: -.02em; }
 html[data-style="flow"] .modal .actions { margin-top: auto; }
+html[data-style="flow"] .plan { max-height: none; flex: 1; min-height: 0; }
 @keyframes flowFade { from { opacity: 0; } }
 @keyframes flowDrawer { from { transform: translateX(100%); } to { transform: none; } }
 html[data-style="flow"] .toasts { right: 20px; }
