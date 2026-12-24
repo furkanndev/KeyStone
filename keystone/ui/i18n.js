@@ -2,11 +2,10 @@
 window.I18N = {
   tr: {
     nav_apps: "Uygulamalar", nav_tweaks: "Sistem ayarları", nav_backup: "Yedekle ve taşı", nav_profiles: "Profiller", nav_settings: "Ayarlar",
-    sp_kick_first: "KEYSTONE · İLK AÇILIŞ", sp_kick: "KEYSTONE · AÇILIŞ", sp_scanning: "Sisteminizi\ntarıyoruz…", sp_done: "Sisteminizi\ntanıyoruz.",
+    sp_kick_first: "KEYSTONE · İLK AÇILIŞ", sp_kick: "KEYSTONE · AÇILIŞ", sp_scanning: "Sisteminizi tarıyoruz…", sp_done: "Sisteminizi tanıyoruz.",
     sp_lead: "Neyin kurulabildiğini, neyin ayarlanabildiğini ve hangi yetkiye ihtiyaç olduğunu otomatik buluyoruz. Size sadece işe yarayanı gösteriyoruz.",
     sp_os: "İşletim sistemi", sp_managers: "Paket yöneticileri", sp_rights: "Yetki düzeyi", sp_catalog: "Katalog uyumu", sp_fit: "{fit} / {total} paket", sp_checking: "Denetleniyor…",
-    sp_ok: "TAMAM", sp_wait: "BEKLİYOR", sp_lim: "SINIRLI", sp_go: "Panele geç", sp_skip: "Taramayı atla", sp_scan_tag: "taranıyor… %{n}", sp_hide_wait: "gizleme kararı bekleniyor", sp_hidden: "{n} paket gizlendi",
-    sp_a_os: "OS", sp_a_pkg: "PAKET", sp_a_rights: "YETKİ", sp_a_cat: "KATALOG",
+    sp_ok: "Tamam", sp_lim: "Sınırlı", sp_go: "Panele geç", sp_skip: "Taramayı atla", sp_scan_tag: "taranıyor… %{n}", sp_hidden: "{n} paket gizlendi",
     this_system: "Bu sistem",admin_yes: "Yönetici yetkisi var", admin_no: "Standart kullanıcı", run_admin: "Yönetici olarak başlat",
     apps_title: "Uygulamalar", apps_sub: "Bu sistemde kurulabilen {n} paket · {i} tanesi kurulu",
     search: "Ara…", presets: "Hazır set", all: "Tümü", installed_f: "Kurulu", selected_f: "Seçili", show_all_os: "Diğer sistemlerin uygulamaları",
@@ -174,11 +173,10 @@ window.I18N = {
   },
   en: {
     nav_apps: "Apps", nav_tweaks: "System tweaks", nav_backup: "Back up & move", nav_profiles: "Profiles", nav_settings: "Settings",
-    sp_kick_first: "KEYSTONE · FIRST RUN", sp_kick: "KEYSTONE · STARTUP", sp_scanning: "Scanning\nyour system…", sp_done: "We know\nyour system.",
+    sp_kick_first: "KEYSTONE · FIRST RUN", sp_kick: "KEYSTONE · STARTUP", sp_scanning: "Scanning your system…", sp_done: "We know your system.",
     sp_lead: "We automatically find what can be installed, what can be tuned and which privileges are needed, then show you only what works.",
     sp_os: "Operating system", sp_managers: "Package managers", sp_rights: "Privileges", sp_catalog: "Catalogue fit", sp_fit: "{fit} / {total} packages", sp_checking: "Checking…",
-    sp_ok: "OK", sp_wait: "WAITING", sp_lim: "LIMITED", sp_go: "Go to dashboard", sp_skip: "Skip scan", sp_scan_tag: "scanning… {n}%", sp_hide_wait: "deciding what to hide", sp_hidden: "{n} packages hidden",
-    sp_a_os: "OS", sp_a_pkg: "PACKAGES", sp_a_rights: "RIGHTS", sp_a_cat: "CATALOG",
+    sp_ok: "OK", sp_lim: "Limited", sp_go: "Go to dashboard", sp_skip: "Skip scan", sp_scan_tag: "scanning… {n}%", sp_hidden: "{n} packages hidden",
     this_system: "This system",admin_yes: "Running as administrator", admin_no: "Standard user", run_admin: "Restart as administrator",
     apps_title: "Apps", apps_sub: "{n} packages available on this system · {i} installed",
     search: "Search…", presets: "Preset", all: "All", installed_f: "Installed", selected_f: "Selected", show_all_os: "Apps for other systems",

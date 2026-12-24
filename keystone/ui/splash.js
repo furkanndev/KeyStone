@@ -3,11 +3,11 @@
   "use strict";
 
   const STEPS = ["os", "managers", "rights", "catalog"];
-  const BADGE = { done: ["st", "sp_ok"], lim: ["st lim", "sp_lim"], run: ["st pen pulse", "sp_wait"], wait: ["st pen", "sp_wait"] };
   const ACCENTS = { calm: "#2557D6", console: "#B8F25B", bold: "#5B36F5", apple: "#007AFF", stone: "#12857F", flow: "#FFA81F", stage: "#E8265F" };
   let lang = "tr";
   let version = "";
-  let finished = 0;
+  let first = false;
+  const finished = new Set();
 
   const $ = (id) => document.getElementById(id);
   const t = (key, vars) => {
@@ -35,7 +35,7 @@
   function progress(n) {
     $("fill").style.width = n + "%";
     $("bar").setAttribute("aria-valuenow", n);
-    $("tag_l").textContent = t("sp_scan_tag", { n });
+    $("pct").textContent = t("sp_scan_tag", { n });
   }
 
   function proceed() {
@@ -44,43 +44,44 @@
     if (window.pywebview && window.pywebview.api) window.pywebview.api.proceed();
   }
 
-  function render(first) {
+  function render() {
     $("kick").textContent = t(first ? "sp_kick_first" : "sp_kick") + (version ? " · v" + version : "");
     $("title").textContent = t("sp_scanning");
+    $("done").textContent = t("sp_done");
     $("lead").textContent = t("sp_lead");
     $("go").textContent = t("sp_go");
     $("skip").textContent = t("sp_skip");
-    [["a_os", "sp_a_os"], ["a_pkg", "sp_a_pkg"], ["a_rights", "sp_a_rights"], ["a_cat", "sp_a_cat"]].forEach(([id, key]) => { $(id).textContent = t(key); });
-    $("tag_r").textContent = t("sp_hide_wait");
     $("steps").innerHTML = STEPS.map((id) =>
-      `<div class="it" id="s_${id}"><span class="k">${t("sp_" + id)}</span><span class="v">—</span><span class="st pen">${t("sp_wait")}</span></div>`).join("");
+      `<div class="col" id="s_${id}"><span class="k">${t("sp_" + id)}</span><span class="v"></span><span class="st"></span></div>`).join("");
     progress(0);
   }
 
   window.Splash = {
-    init(cfg) { lang = cfg.lang || "tr"; version = cfg.version || ""; appearance(cfg); render(cfg.first); },
+    init(cfg) { lang = cfg.lang || "tr"; version = cfg.version || ""; first = !!cfg.first; appearance(cfg); render(); },
     step(id, state, detail, vars) {
-      const row = $("s_" + id);
-      if (!row) return;
-      const [cls, label] = BADGE[state];
-      const badge = row.querySelector(".st");
-      badge.className = cls;
-      badge.textContent = t(label);
-      row.querySelector(".v").textContent = state === "run" ? t("sp_checking") : t(detail, vars);
-      if (state !== "run") progress(Math.round(++finished / STEPS.length * 100));
+      const col = $("s_" + id);
+      if (!col) return;
+      void col.offsetWidth;      // start from where the column is now, even if it was only just added
+      col.className = state === "run" ? "col run" : "col done";
+      col.querySelector(".v").textContent = state === "run" ? t("sp_checking") : t(detail, vars);
+      const badge = col.querySelector(".st");
+      badge.className = state === "lim" ? "st lim" : "st";
+      badge.textContent = state === "run" ? "" : t(state === "lim" ? "sp_lim" : "sp_ok");
+      if (state !== "run") progress(Math.round(finished.add(id).size / STEPS.length * 100));
     },
     finish(r) {
-      $("title").textContent = t("sp_done");
-      $("stone").classList.remove("pulse");
-      $("tag_l").textContent = r.managers;
-      $("tag_r").textContent = t("sp_hidden", { n: r.hidden });
-      $("go").disabled = false;
-      $("skip").hidden = true;
-      $("go").focus();
+      $("sum").textContent = [r.managers, t("sp_hidden", { n: r.hidden })].filter(Boolean).join(" · ");
+      $("end").setAttribute("aria-hidden", "false");
+      $("skip").disabled = true;
+      $("w").classList.add("over");
+      // Later starts go on by themselves; only the first one waits for the button.
+      $("lead").hidden = $("go").hidden = !first;
+      $("go").disabled = !first;
+      if (first) setTimeout(() => $("go").focus(), 800);
     },
   };
 
   $("go").addEventListener("click", proceed);
   $("skip").addEventListener("click", proceed);
-  render(false);
+  render();
 })();

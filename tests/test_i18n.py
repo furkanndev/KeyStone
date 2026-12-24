@@ -22,7 +22,8 @@ def test_both_languages_have_the_same_strings_and_placeholders():
 
 def test_every_string_used_by_the_interface_exists():
     known = strings()["en"]
-    used = set(re.findall(r'\bt\("(\w+)"(?!\s*\+)', (UI / "app.js").read_text(encoding="utf-8")))
+    code = "".join((UI / f).read_text(encoding="utf-8") for f in ("app.js", "splash.js"))
+    used = set(re.findall(r'\bt\("(\w+)"(?!\s*\+)', code)) | set(re.findall(r'"(sp_\w+)"', code))
     assert used - set(known) == set()
 
 

@@ -70,12 +70,13 @@ class SplashBridge:
 
 
 def startup_steps(api: Api, report: Callable[..., None], skip: threading.Event | None = None,
-                  scan_timeout: float = 30.0, pace: float = 0.25) -> dict:
+                  scan_timeout: float = 30.0, pace: float = 0.4) -> dict:
     """Run the real start-up checks, telling the welcome window about each one.
 
     The scan is waited for up to ``scan_timeout``, or until ``skip`` is set:
     slow package managers finish in the background and the app list updates
-    itself afterwards. Returns the summary shown beside the arch.
+    itself afterwards. ``pace`` gives each column of the window time to come
+    down. Returns the summary shown under the logo.
     """
     s = api.info
     mgrs = api.bootstrap()["managers"]
@@ -101,8 +102,7 @@ def startup_steps(api: Api, report: Callable[..., None], skip: threading.Event |
     pkgs = api.get_catalog()["packages"]
     fit = sum(p["status"] in ("installed", "available") for p in pkgs)
     report("catalog", "done", "sp_fit", {"fit": fit, "total": len(pkgs)})
-    return {"managers": " · ".join(f"pm.{m['name']} {'✓' if m['available'] else '✗'}" for m in mgrs),
-            "hidden": len(pkgs) - fit}
+    return {"managers": " · ".join(found), "hidden": len(pkgs) - fit}
 
 
 def _loading_color(settings: dict) -> str:
@@ -181,11 +181,11 @@ def run(api: Api | None = None, debug: bool = False) -> None:
             summary = startup_steps(api, report, proceed)
             if not proceed.is_set():
                 call("finish", summary)
-                # The first run waits for "Panele geç"; later runs only show the result briefly.
+                # The first run waits for "Panele geç"; later runs show the logo briefly.
                 if api.target_tweak or api.initial_view:
                     proceed.set()
                 else:
-                    proceed.wait(None if first else 2)
+                    proceed.wait(None if first else 2.6)
             api.store.set_settings(onboarded=True)
             ready.wait(15)
         except Exception:
