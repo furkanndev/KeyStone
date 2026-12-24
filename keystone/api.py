@@ -22,7 +22,7 @@ from .core import proc
 from .core.paths import resource
 from .core.system import MACOS, WINDOWS, detect
 from .jobs import JobManager
-from .pkg import github
+from .pkg import github, programs
 from .pkg.registry import managers_for, sources_for
 from .store import Store
 
@@ -185,6 +185,10 @@ class Api:
                     res[name] = m.installed()
                 except Exception:
                     res[name] = set()
+            try:
+                res[programs.KEY] = programs.registered(self.info)
+            except Exception:
+                res[programs.KEY] = set()
             self._installed = res
             self._scanning = False
             self.jobs.emit({"type": "catalog"})

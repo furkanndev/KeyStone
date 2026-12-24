@@ -478,7 +478,7 @@
   const updateOf = (id) => S.updates.items.find((u) => u.id === id);
   const versionText = (u) => `<span class="ver" title="${esc(u.packages.join(", "))}">${u.installed ? `<span class="muted">${esc(u.installed)}</span> → ` : ""}${esc(u.latest)}</span>`;
   const noteText = (n) => (window.I18N.en["note_" + n] ? t("note_" + n) : n || "");
-  const removeButton = (p, job) => p.status === "installed" && S.f.show === "installed" && !job
+  const removeButton = (p, job) => p.removable && S.f.show === "installed" && !job
     ? `<button class="info danger" data-uninstall="${p.id}" aria-label="${t("uninstall")}: ${esc(p.name)}" title="${t("uninstall")}">${icon("trash")}</button>` : "";
 
   function setUpdates(u) {
@@ -609,7 +609,7 @@
       <div class="actions">
         ${p.custom ? `<button class="btn danger" data-act="del-custom-app" data-appid="${p.id}">${icon("trash")} ${t("remove_custom_app")}</button>` : ""}
         ${p.website ? `<button class="btn" data-url="${esc(p.website)}">${t("website")}</button>` : ""}
-        ${p.status === "installed" && !activeInstallStates()[p.id] ? `<button class="btn danger" data-uninstall="${p.id}">${icon("trash")}${t("uninstall")}</button>
+        ${p.removable && !activeInstallStates()[p.id] ? `<button class="btn danger" data-uninstall="${p.id}">${icon("trash")}${t("uninstall")}</button>
           ${updateOf(p.id) ? `<button class="btn" data-update="${p.id}">${icon("update")}${t("upd_one")}</button>` : ""}` : ""}
         <button class="btn primary" data-close>${t("close")}</button>
       </div>`);

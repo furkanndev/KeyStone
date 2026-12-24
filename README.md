@@ -42,6 +42,7 @@ On startup KeyStone detects the operating system, package managers and privilege
 - **Install script:** export your selection as a PowerShell or sh script.
 - **Updates:** the *Updates* filter lists installed apps with a newer version (old → new) and updates one or all of them. The check runs in the background and nothing is updated until you click. Apps outside the catalogue are listed too; on Linux, system packages are not. If a check fails, KeyStone says so instead of showing "up to date".
 - **Uninstall:** from the *Installed* filter or an app's details. The packages that will be removed are named before you confirm.
+- **Apps without a package manager (Windows):** apps that only come from GitHub or a website are recognised by their name in Windows' list of installed programs, so a profile does not offer them again. KeyStone does not remove these; use Windows Settings. Portable and unpacked apps are not in that list and still show as not installed.
 
 ### System tweaks: on applies instantly, off reverts
 

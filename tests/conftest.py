@@ -86,3 +86,10 @@ def no_external_commands(monkeypatch):
             return proc.Result(127, "blocked in tests")
         return real(cmd, *a, **kw)
     monkeypatch.setattr(proc, "run", guarded)
+
+
+@pytest.fixture(autouse=True)
+def no_real_programs(monkeypatch):
+    """Nor may they depend on what is installed on the PC they run on."""
+    from keystone.pkg import programs
+    monkeypatch.setattr(programs, "_display_names", lambda: [])

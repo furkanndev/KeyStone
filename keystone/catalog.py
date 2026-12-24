@@ -8,7 +8,8 @@ from functools import lru_cache
 from .core.paths import resource
 from .core.system import LINUX, MACOS, WINDOWS, SystemInfo
 from .pkg.base import PackageManager, Source
-from .pkg.registry import candidate_names, resolve, sources_for
+from .pkg import programs
+from .pkg.registry import ALL, candidate_names, resolve, sources_for
 
 CATEGORIES = ["runtimes", "dev", "ai", "browsers", "utilities", "security", "gaming",
               "database", "virtual", "drivers", "hardware_test", "cad", "github"]
@@ -53,7 +54,9 @@ def manual_links(pkg: dict) -> dict:
 
 def view(info: SystemInfo, managers: dict[str, PackageManager], installed: dict[str, set[str]],
          prefer: str = "native", custom_apps: list[dict] | None = None) -> list[dict]:
-    """Catalog entries annotated for this host (what the UI renders)."""
+    """Catalog entries annotated for this host (what the UI renders).
+
+    ``installed``: package keys per manager, plus the names under ``programs.KEY`` that find apps without one."""
     out = []
     possible = set(candidate_names(info))
     all_pkgs = load() + (list(custom_apps) if custom_apps else [])
@@ -66,6 +69,9 @@ def view(info: SystemInfo, managers: dict[str, PackageManager], installed: dict[
             if pm and pm.key(s) in installed.get(s.pm, set()):
                 is_installed = True
                 break
+        removable = is_installed            # by its package manager, the only way KeyStone removes apps
+        if not is_installed and not any(s.pm in ALL for s in declared):
+            is_installed = programs.app_key(p["name"]) in installed.get(programs.KEY, set())
         if srcs:
             status = "installed" if is_installed else "available"
         elif any(s.pm in possible for s in declared):
@@ -103,6 +109,7 @@ def view(info: SystemInfo, managers: dict[str, PackageManager], installed: dict[
             "sources": [s.to_dict() for s in srcs],
             "missing_managers": sorted({s.pm for s in declared if s.pm in possible} - set(managers)) if not srcs else [],
             "status": status,
+            "removable": removable,
             "alt": p.get("alt", {}).get(info.os),
             "manual": manual_links(p),
             "custom": bool(p.get("custom")),
