@@ -287,7 +287,7 @@ def _get_feature_states(b: Backends) -> dict[str, int]:
                     mapping[parts[0]] = int(parts[1])
             if mapping:
                 _feature_cache = mapping
-                _feature_cache_time = now
+                _feature_cache_time = time.monotonic()      # the query itself can outlast the cache
                 return mapping
     except Exception:
         pass

@@ -335,3 +335,23 @@ def test_run_mrt_tweak():
     t.apply(b)
     assert len(calls) == 1
     assert any("MRT.exe" in part for part in calls[0])
+
+
+def test_a_slow_feature_query_is_still_cached(monkeypatch):
+    """The query takes longer than the cache lives, so the clock has to start when the answer arrives."""
+    from keystone.core import proc
+    from keystone.tweaks import windows
+    clock, queries = [100.0], []
+    monkeypatch.setattr(windows.time, "monotonic", lambda: clock[0])
+
+    def run(cmd, **kw):
+        queries.append(cmd)
+        clock[0] += 8
+        return proc.Result(0, '"Name","InstallState"\n"A","1"\n"B","2"\n')
+    windows._clear_feature_cache()
+    b = Backends(run=run)
+    try:
+        assert windows.DismFeature(["A"]).check(b) is True and windows.DismFeature(["B"]).check(b) is False
+        assert len(queries) == 1
+    finally:
+        windows._clear_feature_cache()
