@@ -1796,53 +1796,87 @@
   // ------------------------------------------------------------------ file hashes
   const HASH_LEN = { 32: "md5", 40: "sha1", 64: "sha256", 128: "sha512" };
   const HASH_NAME = { sha256: "SHA-256", sha1: "SHA-1", md5: "MD5", sha512: "SHA-512" };
-  const H = { algo: "sha256", busy: false, path: "" };
+  const H = { algo: "sha256", busy: false, path: "", path2: "", mode: "value", step: 0 };
 
   function hashDialog() {
-    modal(`<h2>${t("hash_title")}</h2><p class="muted" style="margin:0">${t("hash_sub")}</p>
-      <label class="field"><span>${t("hash_file")}</span><span style="display:flex;gap:8px">
-        <input class="input mono" id="hpath" placeholder="${t("hash_file_ph")}" style="flex:1" autocomplete="off" value="${esc(H.path)}">
-        ${S.boot.native_dialogs ? `<button class="btn" type="button" id="hpick">${icon("folder")}${t("hash_pick")}</button>` : ""}</span></label>
-      <label class="field"><span>${t("hash_expected")}</span><input class="input mono" id="hexp" placeholder="${t("hash_expected_ph")}" autocomplete="off"></label>
+    const two = H.mode === "files";
+    const pathField = (id, label, val) => `<label class="field"><span>${label}</span><span style="display:flex;gap:8px">
+        <input class="input mono" id="${id}" placeholder="${t("hash_file_ph")}" style="flex:1" autocomplete="off" value="${esc(val)}">
+        ${S.boot.native_dialogs ? `<button class="btn" type="button" data-hpick="${id}">${icon("folder")}${t("hash_pick")}</button>` : ""}</span></label>`;
+    modal(`<h2>${t("hash_title")}</h2>
+      <span class="seg hash-mode" role="group">${["value", "files"].map((m) => `<button type="button" data-hmode="${m}" aria-pressed="${H.mode === m}">${t("hash_mode_" + m)}</button>`).join("")}</span>
+      <p class="muted" style="margin:0">${t(two ? "hash_sub_files" : "hash_sub")}</p>
+      ${two ? pathField("hpath", t("hash_file1"), H.path) + pathField("hpath2", t("hash_file2"), H.path2)
+            : pathField("hpath", t("hash_file"), H.path) + `<label class="field"><span>${t("hash_expected")}</span><input class="input mono" id="hexp" placeholder="${t("hash_expected_ph")}" autocomplete="off"></label>`}
       <div class="field"><span>${t("hash_algo")}</span><span class="seg" role="group" id="halgo">${Object.keys(HASH_NAME).map((a) => `<button type="button" data-halgo="${a}" aria-pressed="${H.algo === a}">${HASH_NAME[a]}</button>`).join("")}</span></div>
       <div id="hres" aria-live="polite"></div>
-      <div class="actions"><button class="btn" data-close>${t("close")}</button><button class="btn primary" id="hgo">${t("hash_run")}</button></div>`);
+      <div class="actions"><button class="btn" data-close>${t("close")}</button><button class="btn primary" id="hgo">${t(two ? "hash_compare" : "hash_run")}</button></div>`);
     const setAlgo = (a) => { H.algo = a; document.querySelectorAll("[data-halgo]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.halgo === a)); };
     document.querySelectorAll("[data-halgo]").forEach((b) => { b.onclick = () => setAlgo(b.dataset.halgo); });
-    $("#hexp").addEventListener("input", () => { const v = cleanHash($("#hexp").value); if (/^[0-9a-f]+$/.test(v) && HASH_LEN[v.length]) setAlgo(HASH_LEN[v.length]); });
-    if ($("#hpick")) $("#hpick").onclick = async () => { const p = await api("pick_file"); if (p) $("#hpath").value = p; };
+    document.querySelectorAll("[data-hmode]").forEach((b) => { b.onclick = () => {
+      if (H.busy || b.dataset.hmode === H.mode) return;
+      keepPaths(); H.mode = b.dataset.hmode; hashDialog();
+    }; });
+    if ($("#hexp")) $("#hexp").addEventListener("input", () => { const v = cleanHash($("#hexp").value); if (/^[0-9a-f]+$/.test(v) && HASH_LEN[v.length]) setAlgo(HASH_LEN[v.length]); });
+    document.querySelectorAll("[data-hpick]").forEach((b) => { b.onclick = async () => { const p = await api("pick_file"); if (p) $("#" + b.dataset.hpick).value = p; }; });
     $("#hgo").onclick = runHash;
-    $("#hpath").addEventListener("keydown", (e) => { if (e.key === "Enter") runHash(); });
+    document.querySelectorAll("#hpath, #hpath2").forEach((i) => i.addEventListener("keydown", (e) => { if (e.key === "Enter") runHash(); }));
   }
   const cleanHash = (v) => String(v || "").replace(/^[a-z0-9-]+[:=]\s*/i, "").replace(/\s+/g, "").toLowerCase();
+  function keepPaths() {
+    if ($("#hpath")) H.path = $("#hpath").value.trim();
+    if ($("#hpath2")) H.path2 = $("#hpath2").value.trim();
+  }
+
+  const hashBox = (r) => `<div class="hash-out"><span class="muted">${esc(r.name)} · ${fmtSize(r.size)} · ${HASH_NAME[r.algo]}</span>
+      <span class="hash-val"><code class="mono">${esc(r.hash)}</code><button class="btn small" type="button" data-hcopy="${esc(r.hash)}">${t("copy")}</button></span></div>`;
+  const hashErr = (r) => `<div class="hash-out bad">${esc(r.error === "not_found" ? t("hash_nofile") : r.error)}</div>`;
+  async function hashOne(path) {
+    try { return await api("file_hash", path, H.algo); } catch (e) { return { ok: false, error: e.message }; }
+  }
 
   async function runHash() {
     if (H.busy) return;
-    const path = $("#hpath").value.trim(), want = cleanHash($("#hexp").value);
-    if (!path) return $("#hpath").focus();
-    H.path = path;
-    H.busy = true;
+    const two = H.mode === "files", want = two ? "" : cleanHash($("#hexp").value);
+    keepPaths();
+    if (!H.path) return $("#hpath").focus();
+    if (two && !H.path2) return $("#hpath2").focus();
+    H.busy = true; H.step = 0;
     $("#hgo").disabled = true;
-    $("#hres").innerHTML = `<div class="hash-run"><span class="muted">${t("hash_running")}</span><span class="progress"><i style="width:0%"></i></span><span class="mono" id="hpct">0%</span></div>`;
-    let r;
-    try { r = await api("file_hash", path, H.algo); } catch (e) { r = { ok: false, error: e.message }; }
+    $("#hres").innerHTML = `<div class="hash-run"><span class="muted" id="hrun">${two ? t("hash_running_n", { n: 1 }) : t("hash_running")}</span><span class="progress"><i style="width:0%"></i></span><span class="mono" id="hpct">0%</span></div>`;
+    const a = await hashOne(H.path);
+    let b = null;
+    if (two && a.ok && $("#hres")) {
+      H.step = 1;
+      if ($("#hrun")) $("#hrun").textContent = t("hash_running_n", { n: 2 });
+      b = await hashOne(H.path2);
+    }
     H.busy = false;
     const box = $("#hres");
     if (!box) return;                     // the dialog was closed meanwhile
     $("#hgo").disabled = false;
-    if (!r.ok) { box.innerHTML = `<div class="hash-out bad">${esc(r.error === "not_found" ? t("hash_nofile") : r.error)}</div>`; return; }
-    const verdict = !want ? "" : want === r.hash
-      ? `<div class="hash-verdict ok">${icon("check")}${t("hash_match")}</div>`
-      : `<div class="hash-verdict bad">${icon("x")}${t(HASH_LEN[want.length] && HASH_LEN[want.length] !== r.algo ? "hash_other_algo" : "hash_mismatch")}</div>`;
-    box.innerHTML = `${verdict}<div class="hash-out"><span class="muted">${esc(r.name)} · ${fmtSize(r.size)} · ${HASH_NAME[r.algo]}</span>
-      <span class="hash-val"><code class="mono">${esc(r.hash)}</code><button class="btn small" type="button" id="hcopy">${t("copy")}</button></span></div>`;
-    $("#hcopy").onclick = () => navigator.clipboard.writeText(r.hash).then(() => toast(t("copied")));
+    if (!two) {
+      if (!a.ok) { box.innerHTML = hashErr(a); return; }
+      const verdict = !want ? "" : want === a.hash
+        ? `<div class="hash-verdict ok">${icon("check")}${t("hash_match")}</div>`
+        : `<div class="hash-verdict bad">${icon("x")}${t(HASH_LEN[want.length] && HASH_LEN[want.length] !== a.algo ? "hash_other_algo" : "hash_mismatch")}</div>`;
+      box.innerHTML = verdict + hashBox(a);
+    } else if (!a.ok || !b.ok) {
+      box.innerHTML = !a.ok ? `<span class="muted">${t("hash_file1")}</span>${hashErr(a)}` : `<span class="muted">${t("hash_file2")}</span>${hashErr(b)}`;
+    } else {
+      const same = a.hash === b.hash;
+      box.innerHTML = (same ? `<div class="hash-verdict ok">${icon("check")}${t(a.path.toLowerCase() === b.path.toLowerCase() ? "hash_same_file" : "hash_files_same")}</div>`
+                            : `<div class="hash-verdict bad">${icon("x")}${t("hash_files_differ")}</div>`)
+        + `<div class="hash-pair">${hashBox(a)}${hashBox(b)}</div>`;
+    }
+    box.querySelectorAll("[data-hcopy]").forEach((c) => { c.onclick = () => navigator.clipboard.writeText(c.dataset.hcopy).then(() => toast(t("copied"))); });
   }
 
   function onHashProgress(ev) {
     const bar = $("#hres .progress > i"), pct = $("#hpct");
-    if (bar) bar.style.width = ev.pct + "%";
-    if (pct) pct.textContent = ev.pct + "%";
+    const v = H.mode === "files" ? Math.round((H.step * 100 + ev.pct) / 2) : ev.pct;
+    if (bar) bar.style.width = v + "%";
+    if (pct) pct.textContent = v + "%";
   }
 
   // ================================================================== PROFILES

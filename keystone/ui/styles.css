@@ -442,6 +442,8 @@ html[data-style="bold"] .list.updates { background: var(--surface); border-radiu
 .hash-verdict { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--radius-sm); font-weight: 600; margin-bottom: 8px; }
 .hash-verdict.ok { background: var(--ok-soft); color: var(--ok); }
 .hash-verdict.bad { background: var(--err-soft); color: var(--err); }
+.hash-mode { align-self: flex-start; }
+.hash-pair { display: flex; flex-direction: column; gap: 12px; }
 
 /* profile plan */
 .plan { display: flex; flex-direction: column; gap: 16px; max-height: 52vh; overflow: auto; }
