@@ -41,6 +41,10 @@ class Api:
         self._app_updates: dict = {"state": "idle", "entries": [], "failed": [], "checked": 0}
         self._app_updates_on = False        # switched on by the first ``updates_check``
         self._app_updates_run = 0
+        # Filled while the welcome window is up, so the tabs open without loading; handed over once by ``preloaded``.
+        self._warm: dict = {}
+        self._warm_lock = threading.Lock()
+        self._warming = False               # True while the welcome window is loading things
         self.jobs = JobManager(self.info, self._managers, lambda: self.store.settings, lambda: self.store.custom_apps())
         self.jobs.on_finished.append(self._after_job)
         self.dialogs = None                 # set by the GUI host (pywebview window)
@@ -157,6 +161,7 @@ class Api:
             "can_elevate": self.info.os == WINDOWS and not self.info.is_admin,
             "initial_view": self.initial_view,
             "target_tweak": self.target_tweak,
+            "warming": self._warming,
         }
 
     def manager_versions(self) -> dict:
@@ -482,6 +487,65 @@ class Api:
             return {"ok": False, "error": str(exc)}
         self.jobs.emit({"type": "tweaks"})
         return {"ok": True, "seconds": seconds}
+
+    # -- preloading ------------------------------------------------------------
+    def _warm_tweaks(self) -> int:
+        tw = self.get_tweaks()
+        with self._warm_lock:
+            self._warm["tweaks"] = tw
+        return len(tw)
+
+    def _warm_startup(self) -> int:
+        """Start-up entries with their signatures and icons, as the interface would ask for them."""
+        if not self._startup().supported:
+            return 0
+        lst = self.startup_list()
+        ids = [e["id"] for e in lst["entries"]]
+        with self._warm_lock:
+            self._warm["startup"] = lst
+        for key, fn in (("startup_sig", self.startup_inspect), ("startup_icons", self.startup_icons)):
+            try:
+                got = fn(ids)
+            except Exception:
+                continue
+            with self._warm_lock:
+                if self._warm.get("startup") is lst:
+                    self._warm[key] = {"ids": ids, "data": got} if key == "startup_sig" else got
+        return len(ids)
+
+    def preloaded(self) -> dict:
+        """What was loaded during start-up, handed over once; later calls load afresh."""
+        with self._warm_lock:
+            out, self._warm = self._warm, {}
+        return out
+
+    # -- file hashes --------------------------------------------------------------
+    HASHES = ("sha256", "sha1", "md5", "sha512")
+
+    def file_hash(self, path: str, algo: str = "sha256") -> dict:
+        """Checksum of a file, read in chunks; emits 'hash' events with the progress."""
+        import hashlib
+        algo = str(algo).lower()
+        if algo not in self.HASHES:
+            return {"ok": False, "error": "unknown_algo"}
+        p = Path(str(path).strip().strip('"'))
+        if not p.is_file():
+            return {"ok": False, "error": "not_found"}
+        h, size, done, last = hashlib.new(algo), p.stat().st_size, 0, time.monotonic()
+        try:
+            with p.open("rb") as f:
+                while chunk := f.read(4 << 20):
+                    h.update(chunk)
+                    done += len(chunk)
+                    if time.monotonic() - last > 0.25:        # a few updates a second: sending each costs time
+                        last = time.monotonic()
+                        self.jobs.emit({"type": "hash", "path": str(p), "pct": int(done * 100 / size)})
+        except OSError as exc:
+            return {"ok": False, "error": str(exc)}
+        return {"ok": True, "path": str(p), "name": p.name, "size": size, "algo": algo, "hash": h.hexdigest()}
+
+    def pick_file(self) -> str | None:
+        return self.open_dialog(["Disk images (*.iso;*.img;*.zip;*.exe;*.msi)", "All files (*.*)"])
 
     # -- start-up entries -------------------------------------------------------
     def _startup(self):

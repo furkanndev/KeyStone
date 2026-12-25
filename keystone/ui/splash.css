@@ -3,17 +3,22 @@
    Once all have landed they blur and the logo appears over them. */
 .w { position: relative; height: 100vh; display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; user-select: none; }
 
-.cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 0 28px; min-height: 0; overflow: hidden; transition: filter .8s ease, opacity .8s ease, transform .8s ease; }
+.cols { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 12px; padding: 0 28px; min-height: 0; overflow: hidden; transition: filter .8s ease, opacity .8s ease, transform .8s ease; }
 .col { --tone: color-mix(in srgb, var(--accent) var(--mix), var(--surface)); display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 8px; min-width: 0; padding: 24px; border-radius: 0 0 var(--radius) var(--radius); background: var(--tone); color: var(--text); transform: translateY(-101%); }
 .col:nth-child(1) { --mix: 12%; }
 .col:nth-child(2) { --mix: 20%; }
 .col:nth-child(3) { --mix: 28%; }
 .col:nth-child(4) { --mix: 36%; }
+.col:nth-child(5) { --mix: 44%; }
+.col:nth-child(6) { --mix: 52%; }
 /* Quick at first, then slower and slower: a check may take a moment or half a minute. */
 .col.run { transform: translateY(-26%); background: var(--accent); color: var(--accent-ink); transition: transform 7s cubic-bezier(.08, .72, .2, 1); }
 .col.done { transform: none; transition: transform .5s cubic-bezier(.22, 1, .36, 1), background-color .5s ease, color .5s ease; }
 .col .k { font-size: 14px; }
-.col .v { font: 650 23px/1.2 var(--font-display); overflow-wrap: anywhere; }
+.col .v { font: 650 23px/1.2 var(--font-display); overflow-wrap: break-word; max-width: 100%; }
+/* five or six columns: a little narrower type, so words such as "Denetleniyor…" stay whole */
+.cols[data-n="5"] .col, .cols[data-n="6"] .col { padding: 20px 18px; }
+.cols[data-n="5"] .col .v, .cols[data-n="6"] .col .v { font-size: 19px; }
 .col .st { margin-top: 6px; padding: 3px 10px; border-radius: var(--pill); font: 500 12px var(--font); background: var(--surface); color: var(--text); }
 .col .st.lim { color: var(--warn); }
 .col.run .st { visibility: hidden; }

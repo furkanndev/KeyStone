@@ -149,12 +149,33 @@ def test_startup_steps_report_in_order(api, monkeypatch):
         return {"scanning": False}
 
     monkeypatch.setattr(api, "scan", scan)
+    monkeypatch.setattr(api, "get_tweaks", lambda: [{"id": "a"}, {"id": "b"}])
+    monkeypatch.setattr(api, "_warm_startup", lambda: 7)
+    events = []
+    api.subscribe(events.append)
     seen = []
     summary = startup_steps(api, lambda step, state, detail="", values=None: seen.append((step, state, detail, values)), pace=0)
-    assert [s for s, st, *_ in seen if st != "run"] == ["os", "managers", "rights", "catalog"]
-    step, state, detail, values = seen[-1]
-    assert (step, state, detail) == ("catalog", "done", "sp_fit")
-    assert values["total"] - values["fit"] == summary["hidden"]
+    from keystone.app import splash_steps
+    assert [s for s, st, *_ in seen if st != "run"] == splash_steps(api)
+    assert splash_steps(api)[:5] == ["os", "managers", "rights", "catalog", "tweaks"]
+    cat = next(x for x in seen if x[0] == "catalog" and x[1] == "done")
+    assert cat[2] == "sp_fit" and cat[3]["total"] - cat[3]["fit"] == summary["hidden"]
+    assert next(x for x in seen if x[0] == "tweaks" and x[1] == "done")[2:] == ("sp_tw_n", {"n": 2})
+    assert not api._warming and any(e["type"] == "warm" for e in events)
+    got = api.preloaded()
+    assert got["tweaks"] == [{"id": "a"}, {"id": "b"}]
+    assert api.preloaded() == {}                    # handed over once
+
+
+def test_file_hash(api, tmp_path):
+    import hashlib
+    f = tmp_path / "x.iso"
+    f.write_bytes(b"keystone" * 1000)
+    r = api.file_hash(str(f), "SHA256")
+    assert r["ok"] and r["hash"] == hashlib.sha256(f.read_bytes()).hexdigest() and r["size"] == 8000
+    assert api.file_hash(f'"{f}"', "md5")["hash"] == hashlib.md5(f.read_bytes()).hexdigest()
+    assert api.file_hash(str(f), "crc")["error"] == "unknown_algo"
+    assert api.file_hash(str(tmp_path / "none"))["error"] == "not_found"
 
 
 def test_startup_steps_stop_waiting_when_skipped(api, monkeypatch):
@@ -162,6 +183,8 @@ def test_startup_steps_stop_waiting_when_skipped(api, monkeypatch):
 
     api._scanning = True
     monkeypatch.setattr(api, "scan", lambda: {"scanning": True})
+    monkeypatch.setattr(api, "_warm_tweaks", lambda: time.sleep(30))
+    monkeypatch.setattr(api, "_warm_startup", lambda: time.sleep(30))
     skip = threading.Event()
     skip.set()
     start = time.monotonic()
@@ -174,6 +197,8 @@ def test_startup_steps_do_not_wait_forever_for_scan(api, monkeypatch):
 
     api._scanning = True
     monkeypatch.setattr(api, "scan", lambda: {"scanning": True})
+    monkeypatch.setattr(api, "_warm_tweaks", lambda: time.sleep(30))
+    monkeypatch.setattr(api, "_warm_startup", lambda: time.sleep(30))
     start = time.monotonic()
     startup_steps(api, lambda *a: None, scan_timeout=0.05, pace=0)
     assert time.monotonic() - start < 5

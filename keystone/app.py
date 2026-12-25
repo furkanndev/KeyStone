@@ -79,6 +79,13 @@ def startup_steps(api: Api, report: Callable[..., None], skip: threading.Event |
     down. Returns the summary shown under the logo.
     """
     s = api.info
+    api._warming = True
+    warm = []
+    for step, fn, detail in (("tweaks", api._warm_tweaks, "sp_tw_n"), ("startup", api._warm_startup, "sp_su_n")):
+        if step in splash_steps(api):
+            task = _Task(fn)
+            task.start()
+            warm.append((step, task, detail))
     mgrs = api.bootstrap()["managers"]
     found = [m["label"] for m in mgrs if m["available"]]
 
@@ -97,12 +104,43 @@ def startup_steps(api: Api, report: Callable[..., None], skip: threading.Event |
     report("catalog", "run")
     api.scan()
     deadline = time.monotonic() + scan_timeout
-    while api._scanning and time.monotonic() < deadline and not (skip and skip.is_set()):
+    stopped = lambda: skip is not None and skip.is_set()  # noqa: E731
+    while api._scanning and time.monotonic() < deadline and not stopped():
         time.sleep(0.1)
     pkgs = api.get_catalog()["packages"]
     fit = sum(p["status"] in ("installed", "available") for p in pkgs)
     report("catalog", "done", "sp_fit", {"fit": fit, "total": len(pkgs)})
+
+    # Tweaks and start-up entries began loading with the first column; wait for them here, so that moving
+    # between tabs later never shows a loading screen. Skipping lets them finish in the background.
+    for step, fut, detail in warm:
+        report(step, "run")
+        while fut.is_alive() and time.monotonic() < deadline + scan_timeout and not stopped():
+            fut.join(0.1)
+        n = fut.result
+        report(step, "done" if n is not None else "lim", detail if n is not None else "sp_later", {"n": n or 0})
+    api._warming = False
+    api.jobs.emit({"type": "warm"})
     return {"managers": " · ".join(found), "hidden": len(pkgs) - fit}
+
+
+class _Task(threading.Thread):
+    """A daemon thread that keeps what its function returned (None if it failed or is still running)."""
+
+    def __init__(self, fn: Callable[[], int]) -> None:
+        super().__init__(daemon=True)
+        self.fn, self.result = fn, None
+
+    def run(self) -> None:
+        try:
+            self.result = self.fn()
+        except Exception:
+            self.result = None
+
+
+def splash_steps(api: Api) -> list[str]:
+    """The columns of the welcome window, in order."""
+    return ["os", "managers", "rights", "catalog", "tweaks"] + (["startup"] if api.info.os == "windows" else [])
 
 
 def _loading_color(settings: dict) -> str:
@@ -177,7 +215,8 @@ def run(api: Api | None = None, debug: bool = False) -> None:
         try:
             s = api.store.settings
             first = not s.get("onboarded")
-            call("init", {**{k: s.get(k) for k in ("lang", "style", "theme", "accent")}, "first": first, "version": __version__})
+            call("init", {**{k: s.get(k) for k in ("lang", "style", "theme", "accent")}, "first": first, "version": __version__,
+                          "steps": splash_steps(api)})
             summary = startup_steps(api, report, proceed)
             if not proceed.is_set():
                 call("finish", summary)
@@ -190,10 +229,14 @@ def run(api: Api | None = None, debug: bool = False) -> None:
             ready.wait(15)
         except Exception:
             pass
+        if api._warming:                 # start-up failed half-way: let the page load things itself
+            api._warming = False
+            api.jobs.emit({"type": "warm"})
         opened.set()
         window.show()
         splash.destroy()
 
+    api._warming = True              # the main page waits for the welcome window's preloading
     api.subscribe(push)
     window.events.loaded += on_loaded
     splash.events.closed += on_splash_closed

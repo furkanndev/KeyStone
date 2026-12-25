@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  const STEPS = ["os", "managers", "rights", "catalog"];
+  let STEPS = ["os", "managers", "rights", "catalog"];
   const ACCENTS = { calm: "#2557D6", console: "#B8F25B", bold: "#5B36F5", apple: "#007AFF", stone: "#12857F", flow: "#FFA81F", stage: "#E8265F" };
   let lang = "tr";
   let version = "";
@@ -51,13 +51,15 @@
     $("lead").textContent = t("sp_lead");
     $("go").textContent = t("sp_go");
     $("skip").textContent = t("sp_skip");
+    $("steps").style.setProperty("--n", STEPS.length);
+    $("steps").dataset.n = STEPS.length;
     $("steps").innerHTML = STEPS.map((id) =>
       `<div class="col" id="s_${id}"><span class="k">${t("sp_" + id)}</span><span class="v"></span><span class="st"></span></div>`).join("");
     progress(0);
   }
 
   window.Splash = {
-    init(cfg) { lang = cfg.lang || "tr"; version = cfg.version || ""; first = !!cfg.first; appearance(cfg); render(); },
+    init(cfg) { if (Array.isArray(cfg.steps) && cfg.steps.length) STEPS = cfg.steps; lang = cfg.lang || "tr"; version = cfg.version || ""; first = !!cfg.first; appearance(cfg); render(); },
     step(id, state, detail, vars) {
       const col = $("s_" + id);
       if (!col) return;

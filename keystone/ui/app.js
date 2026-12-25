@@ -48,13 +48,14 @@
     updates: { state: "idle", items: [], failed: [], checked: 0 },
     startup: null, startupBusy: {}, startupIcons: {}, startupSig: {}, startupVt: {}, startupInspecting: false,
     sf: { q: "", show: "all", hideMs: localGet("ks_su_hidems") !== "0" },
+    osf: { fam: "all", q: "" },
   };
   const CAT_ICONS = { interface: "palette", performance: "zap", privacy: "shield", debloat: "sparkles", system: "cpu", developer: "code", maintenance: "tool" };
   const OS_LABEL = { windows: "Windows", macos: "macOS", linux: "Linux" };
   const OS_SHORT = { windows: "W", macos: "M", linux: "L" };
   const STYLES = ["calm", "console", "bold", "apple", "stone", "flow", "stage"];
   const ACCENTS = { calm: "#2557D6", console: "#B8F25B", bold: "#5B36F5", apple: "#007AFF", stone: "#12857F", flow: "#FFA81F", stage: "#E8265F" };
-  const VIEW_ORDER = ["apps", "tweaks", "startup", "backup", "profiles", "settings"];
+  const VIEW_ORDER = ["apps", "tweaks", "startup", "os", "backup", "profiles", "settings"];
   const SWATCHES = ["", "#2557D6", "#0F7B6C", "#B4441A", "#7C3AED", "#D6336C", "#B8F25B", "#007AFF"];
 
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -103,6 +104,7 @@
     refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
     key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/>',
     scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/>',
+    os: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3a9 9 0 0 1 9 9"/>',
     camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>',
   };
   const icon = (n, cls = "i") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ""}</svg>`;
@@ -201,6 +203,27 @@
     $("#app").setAttribute("aria-busy", "false");
     loadCatalog().then(() => api("updates_check")).then(setUpdates);      // in the background; the result arrives as an event
     api("job_list").then((list) => { list.forEach((j) => upsertJob(j)); renderDock(); });
+    if (!S.boot.warming) takePreloaded();     // otherwise the welcome window is still loading; a 'warm' event follows
+  }
+
+  // Tweaks and start-up entries loaded behind the welcome window, so the tabs open without a loading screen.
+  // Whatever is missing (browser mode, a skipped or slow start) loads now in the background.
+  async function takePreloaded() {
+    if (takePreloaded.done) return;
+    takePreloaded.done = true;
+    let w = {};
+    try { w = (await api("preloaded")) || {}; } catch (e) { /* load below */ }
+    if (w.tweaks && !S.tweaks) S.tweaks = w.tweaks;
+    if (!S.tweaks) loadTweaks();
+    if (S.boot.system.os === "windows") {
+      if (w.startup && !S.startup) {
+        S.startup = w.startup;
+        if (w.startup_icons) Object.assign(S.startupIcons, w.startup_icons);
+        if (w.startup_sig) for (const id of w.startup_sig.ids) S.startupSig[id] = w.startup_sig.data[id] || null;
+        startupExtras(!w.startup_icons);
+      } else if (!S.startup && !S.startupLoading) loadStartup();
+    }
+    if (S.view === "tweaks" || S.view === "startup") renderView();
   }
 
   async function loadCatalog() {
@@ -233,6 +256,10 @@
       if (ev.job === S.dockJob) appendLog(ev.line);
     } else if (ev.type === "catalog") {
       loadCatalog();
+    } else if (ev.type === "warm") {
+      takePreloaded();
+    } else if (ev.type === "hash") {
+      onHashProgress(ev);
     } else if (ev.type === "updates") {
       setUpdates(ev.updates);
     } else if (ev.type === "update") {
@@ -264,7 +291,7 @@
     const p = profile();
     const avail = S.catalog.filter((x) => x.status === "available" || x.status === "installed").length;
     const items = [["apps", avail || ""], ["tweaks", ""], ...(S.boot.system.os === "windows" ? [["startup", ""]] : []),
-      ["backup", ""], ["profiles", S.boot.profiles.length], ["settings", ""]];
+      ["os", ""], ["backup", ""], ["profiles", S.boot.profiles.length], ["settings", ""]];
     $("#nav").innerHTML = items.map(([id, n]) =>
       `<button class="nav-link" data-nav="${id}" ${S.view === id ? 'aria-current="page"' : ""}>` +
       `<span class="ico">${icon(id)}</span><span>${t("nav_" + id)}</span>${n !== "" ? `<span class="count">${n}</span>` : ""}</button>`).join("");
@@ -301,7 +328,7 @@
   function renderView() {
     renderNav();
     if (S.view === "startup" && S.boot.system.os !== "windows") S.view = "apps";   // stale saved view
-    const v = { apps: viewApps, tweaks: viewTweaks, startup: viewStartup, backup: viewBackup, profiles: viewProfiles, settings: viewSettings }[S.view] || viewApps;
+    const v = { apps: viewApps, tweaks: viewTweaks, startup: viewStartup, os: viewOs, backup: viewBackup, profiles: viewProfiles, settings: viewSettings }[S.view] || viewApps;
     v();
   }
 
@@ -374,7 +401,7 @@
 
   function statusPill(p, job) {
     if (job) return `<span class="pill accent">${t(job.state !== "running" ? "st_queued" : { upgrade: "st_updating", uninstall: "st_removing" }[job.title] || "st_running")}</span>`;
-    if (updateOf(p.id)) return `<span class="pill accent">${t("upd_have")}</span>`;
+    if (updateOf(p.id)) return `<span class="pill upd">${icon("update", "i-sm")}${t("upd_have")}</span>`;
     if (p.status === "installed") return `<span class="pill ok">${t("st_installed")}</span>`;
     if (p.status === "available") return `<span class="pill">${t("st_available")}</span>`;
     if (p.status === "needs_manager") return `<span class="pill warn">${t("st_needs_manager", { m: p.missing_managers.join("/") })}</span>`;
@@ -476,7 +503,7 @@
 
   // ------------------------------------------------------------------ app updates and uninstall
   const updateOf = (id) => S.updates.items.find((u) => u.id === id);
-  const versionText = (u) => `<span class="ver" title="${esc(u.packages.join(", "))}">${u.installed ? `<span class="muted">${esc(u.installed)}</span> → ` : ""}${esc(u.latest)}</span>`;
+  const versionText = (u) => `<span class="ver" title="${esc(u.packages.join(", "))}">${u.installed ? `<span class="muted">${esc(u.installed)}</span> → ` : ""}<span class="ver-new">${esc(u.latest)}</span></span>`;
   const noteText = (n) => (window.I18N.en["note_" + n] ? t("note_" + n) : n || "");
   const removeButton = (p, job) => p.removable && S.f.show === "installed" && !job
     ? `<button class="info danger" data-uninstall="${p.id}" aria-label="${t("uninstall")}: ${esc(p.name)}" title="${t("uninstall")}">${icon("trash")}</button>` : "";
@@ -488,7 +515,7 @@
   }
   function paintUpdateCount() {
     const el = $(".upd-n");
-    if (el) el.textContent = S.updates.items.length ? ` (${S.updates.items.length})` : "";
+    if (el) el.textContent = S.updates.items.length || "";
   }
   // Why the last attempt failed, until another one is queued.
   function updateFailure(id) {
@@ -510,12 +537,12 @@
     if (rows.length) {
       box.innerHTML = rows.map(({ u, p }) => {
         const job = js[u.id], why = job ? "" : updateFailure(u.id);
-        return `<div class="row upd-row">
+        return `<div class="row upd-row ${job ? "" : "pending"}">
           ${p ? appIcon(p) : `<span class="mono-tile ${hue(u.id)}">${esc(mono(u.name))}</span>`}
           <span class="body"><span class="title"><span class="upd-name">${esc(u.name)}</span>${u.outside ? ` <span class="tag">${t("upd_outside")}</span>` : ""}</span>
             <span class="desc ${why ? "err" : ""}">${esc(why || u.packages.join(", "))}</span></span>
           <span class="mono">${versionText(u)}</span>
-          ${job ? statusPill(u, job) : `<button class="btn small" data-update="${esc(u.id)}" aria-label="${t("upd_one")}: ${esc(u.name)}">${t("upd_one")}</button>`}
+          ${job ? statusPill(u, job) : `<button class="btn small primary" data-update="${esc(u.id)}" aria-label="${t("upd_one")}: ${esc(u.name)}">${icon("update")}${t("upd_one")}</button>`}
         </div>`;
       }).join("");
     } else if (U.items.length) box.innerHTML = empty(t("no_results"));
@@ -530,7 +557,7 @@
     const head = U.items.length ? t("upd_n", { n: U.items.length }) : checking ? "" : t(U.state === "error" ? "upd_error" : "upd_none");
     const sub = [checking ? t("upd_checking") : U.state === "error" && U.items.length ? t("upd_error") : U.checked ? t("upd_checked", { d: fmtDate(U.checked) }) : "",
       U.failed.length ? t("upd_partial", { m: U.failed.join(", ") }) : ""].filter(Boolean).join(" · ");
-    bar.innerHTML = `${head ? `<strong>${head}</strong>` : ""}<span class="muted">${esc(sub)}</span><span class="grow"></span>
+    bar.innerHTML = `${head ? `<strong class="${U.items.length ? "upd-head" : ""}">${head}</strong>` : ""}<span class="muted">${esc(sub)}</span><span class="grow"></span>
       <button class="btn" data-act="updates-check" ${checking ? "disabled" : ""}>${icon("refresh", checking ? "i spin" : "i")}${t("upd_recheck")}</button>
       <button class="btn primary" data-act="update-all" ${todo.length ? "" : "disabled"}>${t("upd_all", { n: todo.length })}</button>`;
   }
@@ -1275,9 +1302,14 @@
     try { S.startup = await api("startup_list"); } catch (e) { S.startup = { supported: false, entries: [], snapshot: {}, error: e.message }; }
     S.startupLoading = false;
     if (S.view === "startup") viewStartup();
+    return startupExtras(true);
+  }
+
+  // Icons and signatures of the listed entries; signatures already known are not asked for again.
+  async function startupExtras(icons) {
     const ids = S.startup.entries.map((x) => x.id);
     if (!ids.length) return;
-    api("startup_icons", ids).then((r) => { Object.assign(S.startupIcons, r); if (S.view === "startup") renderStartupList(); }).catch(() => { /* icons are optional */ });
+    if (icons) api("startup_icons", ids).then((r) => { Object.assign(S.startupIcons, r); if (S.view === "startup") renderStartupList(); }).catch(() => { /* icons are optional */ });
     const need = ids.filter((id) => !(id in S.startupSig));
     if (!need.length) return;
     S.startupInspecting = true;
@@ -1699,6 +1731,120 @@
     viewBackup();
   }
 
+  // ================================================================== OPERATING SYSTEMS
+  // Official download pages only: KeyStone opens them in the browser and downloads nothing itself.
+  const OS_DL = [
+    { id: "win11", logo: "windows", tile: "11", c: "#0078D4", fam: "windows", name: "Windows 11", url: "https://www.microsoft.com/software-download/windows11" },
+    { id: "win11arm", logo: "windows", tile: "A", c: "#0078D4", fam: "windows", name: "Windows 11 ARM64", url: "https://www.microsoft.com/software-download/windows11arm64" },
+    { id: "win10", logo: "windows", tile: "10", c: "#0078D4", fam: "windows", name: "Windows 10", url: "https://www.microsoft.com/software-download/windows10" },
+    { id: "winserver", logo: "windows", tile: "S", c: "#0063B1", fam: "windows", name: "Windows Server", url: "https://www.microsoft.com/evalcenter/download-windows-server-2025" },
+    { id: "ubuntu", logo: "ubuntu", tile: "U", c: "#E95420", fam: "linux", name: "Ubuntu", url: "https://ubuntu.com/download/desktop" },
+    { id: "mint", logo: "linuxmint", tile: "LM", c: "#4E9A2B", fam: "linux", name: "Linux Mint", url: "https://linuxmint.com/download.php" },
+    { id: "fedora", logo: "fedora", tile: "F", c: "#294172", fam: "linux", name: "Fedora Workstation", url: "https://fedoraproject.org/workstation/download" },
+    { id: "debian", logo: "debian", tile: "D", c: "#A80030", fam: "linux", name: "Debian", url: "https://www.debian.org/distrib/" },
+    { id: "popos", logo: "popos", tile: "P", c: "#2B8A96", fam: "linux", name: "Pop!_OS", url: "https://system76.com/pop/download/" },
+    { id: "zorin", logo: "zorin", tile: "Z", c: "#0A7FC2", fam: "linux", name: "Zorin OS", url: "https://zorin.com/os/download/" },
+    { id: "opensuse", logo: "opensuse", tile: "O", c: "#4F8A10", fam: "linux", name: "openSUSE", url: "https://get.opensuse.org/" },
+    { id: "manjaro", logo: "manjaro", tile: "M", c: "#1F8A44", fam: "linux", name: "Manjaro", url: "https://manjaro.org/products/download/x86" },
+    { id: "arch", logo: "archlinux", tile: "A", c: "#1172A6", fam: "linux", name: "Arch Linux", url: "https://archlinux.org/download/" },
+    { id: "kali", logo: "kalilinux", tile: "K", c: "#2A5FC4", fam: "linux", name: "Kali Linux", url: "https://www.kali.org/get-kali/" },
+    { id: "macos", logo: "apple", tile: "", c: "#6E6E73", fam: "macos", name: "macOS", url: "https://support.apple.com/en-us/102662" },
+    { id: "chromeos", logo: "googlechrome", tile: "C", c: "#1A73E8", fam: "other", name: "ChromeOS Flex", url: "https://chromeenterprise.google/os/chromeosflex/" },
+    { id: "rufus", tile: "R", c: "", fam: "tools", name: "Rufus", url: "https://rufus.ie/" },
+    { id: "ventoy", tile: "V", c: "", fam: "tools", name: "Ventoy", url: "https://www.ventoy.net/" },
+    { id: "etcher", tile: "E", c: "", fam: "tools", name: "balenaEtcher", url: "https://etcher.balena.io/" },
+  ];
+  // Logos: Simple Icons 16.41.0 (CC0, simpleicons.org); the Windows mark is drawn here. Shown white on the brand colour.
+  const OS_LOGO = {
+    apple: "M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701",
+    archlinux: "M11.39.605C10.376 3.092 9.764 4.72 8.635 7.132c.693.734 1.543 1.589 2.923 2.554-1.484-.61-2.496-1.224-3.252-1.86C6.86 10.842 4.596 15.138 0 23.395c3.612-2.085 6.412-3.37 9.021-3.862a6.61 6.61 0 01-.171-1.547l.003-.115c.058-2.315 1.261-4.095 2.687-3.973 1.426.12 2.534 2.096 2.478 4.409a6.52 6.52 0 01-.146 1.243c2.58.505 5.352 1.787 8.914 3.844-.702-1.293-1.33-2.459-1.929-3.57-.943-.73-1.926-1.682-3.933-2.713 1.38.359 2.367.772 3.137 1.234-6.09-11.334-6.582-12.84-8.67-17.74zM22.898 21.36v-.623h-.234v-.084h.562v.084h-.234v.623h.331v-.707h.142l.167.5.034.107a2.26 2.26 0 01.038-.114l.17-.493H24v.707h-.091v-.593l-.206.593h-.084l-.205-.602v.602h-.091",
+    debian: "M13.88 12.685c-.4 0 .08.2.601.28.14-.1.27-.22.39-.33a3.001 3.001 0 01-.99.05m2.14-.53c.23-.33.4-.69.47-1.06-.06.27-.2.5-.33.73-.75.47-.07-.27 0-.56-.8 1.01-.11.6-.14.89m.781-2.05c.05-.721-.14-.501-.2-.221.07.04.13.5.2.22M12.38.31c.2.04.45.07.42.12.23-.05.28-.1-.43-.12m.43.12l-.15.03.14-.01V.43m6.633 9.944c.02.64-.2.95-.38 1.5l-.35.181c-.28.54.03.35-.17.78-.44.39-1.34 1.22-1.62 1.301-.201 0 .14-.25.19-.34-.591.4-.481.6-1.371.85l-.03-.06c-2.221 1.04-5.303-1.02-5.253-3.842-.03.17-.07.13-.12.2a3.551 3.552 0 012.001-3.501 3.361 3.362 0 013.732.48 3.341 3.342 0 00-2.721-1.3c-1.18.01-2.281.76-2.651 1.57-.6.38-.67 1.47-.93 1.661-.361 2.601.66 3.722 2.38 5.042.27.19.08.21.12.35a4.702 4.702 0 01-1.53-1.16c.23.33.47.66.8.91-.55-.18-1.27-1.3-1.48-1.35.93 1.66 3.78 2.921 5.261 2.3a6.203 6.203 0 01-2.33-.28c-.33-.16-.77-.51-.7-.57a5.802 5.803 0 005.902-.84c.44-.35.93-.94 1.07-.95-.2.32.04.16-.12.44.44-.72-.2-.3.46-1.24l.24.33c-.09-.6.74-1.321.66-2.262.19-.3.2.3 0 .97.29-.74.08-.85.15-1.46.08.2.18.42.23.63-.18-.7.2-1.2.28-1.6-.09-.05-.28.3-.32-.53 0-.37.1-.2.14-.28-.08-.05-.26-.32-.38-.861.08-.13.22.33.34.34-.08-.42-.2-.75-.2-1.08-.34-.68-.12.1-.4-.3-.34-1.091.3-.25.34-.74.54.77.84 1.96.981 2.46-.1-.6-.28-1.2-.49-1.76.16.07-.26-1.241.21-.37A7.823 7.824 0 0017.702 1.6c.18.17.42.39.33.42-.75-.45-.62-.48-.73-.67-.61-.25-.65.02-1.06 0C15.082.73 14.862.8 13.8.4l.05.23c-.77-.25-.9.1-1.73 0-.05-.04.27-.14.53-.18-.741.1-.701-.14-1.431.03.17-.13.36-.21.55-.32-.6.04-1.44.35-1.18.07C9.6.68 7.847 1.3 6.867 2.22L6.838 2c-.45.54-1.96 1.611-2.08 2.311l-.131.03c-.23.4-.38.85-.57 1.261-.3.52-.45.2-.4.28-.6 1.22-.9 2.251-1.16 3.102.18.27 0 1.65.07 2.76-.3 5.463 3.84 10.776 8.363 12.006.67.23 1.65.23 2.49.25-.99-.28-1.12-.15-2.08-.49-.7-.32-.85-.7-1.34-1.13l.2.35c-.971-.34-.57-.42-1.361-.67l.21-.27c-.31-.03-.83-.53-.97-.81l-.34.01c-.41-.501-.63-.871-.61-1.161l-.111.2c-.13-.21-1.52-1.901-.8-1.511-.13-.12-.31-.2-.5-.55l.14-.17c-.35-.44-.64-1.02-.62-1.2.2.24.32.3.45.33-.88-2.172-.93-.12-1.601-2.202l.15-.02c-.1-.16-.18-.34-.26-.51l.06-.6c-.63-.74-.18-3.102-.09-4.402.07-.54.53-1.1.88-1.981l-.21-.04c.4-.71 2.341-2.872 3.241-2.761.43-.55-.09 0-.18-.14.96-.991 1.26-.7 1.901-.88.7-.401-.6.16-.27-.151 1.2-.3.85-.7 2.421-.85.16.1-.39.14-.52.26 1-.49 3.151-.37 4.562.27 1.63.77 3.461 3.011 3.531 5.132l.08.02c-.04.85.13 1.821-.17 2.711l.2-.42M9.54 13.236l-.05.28c.26.35.47.73.8 1.01-.24-.47-.42-.66-.75-1.3m.62-.02c-.14-.15-.22-.34-.31-.52.08.32.26.6.43.88l-.12-.36m10.945-2.382l-.07.15c-.1.76-.34 1.511-.69 2.212.4-.73.65-1.541.75-2.362M12.45.12c.27-.1.66-.05.95-.12-.37.03-.74.05-1.1.1l.15.02M3.006 5.142c.07.57-.43.8.11.42.3-.66-.11-.18-.1-.42m-.64 2.661c.12-.39.15-.62.2-.84-.35.44-.17.53-.2.83",
+    fedora: "M12.001 0C5.376 0 .008 5.369.004 11.992H.002v9.287h.002A2.726 2.726 0 0 0 2.73 24h9.275c6.626-.004 11.993-5.372 11.993-11.997C23.998 5.375 18.628 0 12 0zm2.431 4.94c2.015 0 3.917 1.543 3.917 3.671 0 .197.001.395-.03.619a1.002 1.002 0 0 1-1.137.893 1.002 1.002 0 0 1-.842-1.175 2.61 2.61 0 0 0 .013-.337c0-1.207-.987-1.672-1.92-1.672-.934 0-1.775.784-1.777 1.672.016 1.027 0 2.046 0 3.07l1.732-.012c1.352-.028 1.368 2.009.016 1.998l-1.748.013c-.004.826.006.677.002 1.093 0 0 .015 1.01-.016 1.776-.209 2.25-2.124 4.046-4.424 4.046-2.438 0-4.448-1.993-4.448-4.437.073-2.515 2.078-4.492 4.603-4.469l1.409-.01v1.996l-1.409.013h-.007c-1.388.04-2.577.984-2.6 2.47a2.438 2.438 0 0 0 2.452 2.439c1.356 0 2.441-.987 2.441-2.437l-.001-7.557c0-.14.005-.252.02-.407.23-1.848 1.883-3.256 3.754-3.256z",
+    googlechrome: "M12 0C8.21 0 4.831 1.757 2.632 4.501l3.953 6.848A5.454 5.454 0 0 1 12 6.545h10.691A12 12 0 0 0 12 0zM1.931 5.47A11.943 11.943 0 0 0 0 12c0 6.012 4.42 10.991 10.189 11.864l3.953-6.847a5.45 5.45 0 0 1-6.865-2.29zm13.342 2.166a5.446 5.446 0 0 1 1.45 7.09l.002.001h-.002l-5.344 9.257c.206.01.413.016.621.016 6.627 0 12-5.373 12-12 0-1.54-.29-3.011-.818-4.364zM12 16.364a4.364 4.364 0 1 1 0-8.728 4.364 4.364 0 0 1 0 8.728Z",
+    kalilinux: "M12.778 5.943s-1.97-.13-5.327.92c-3.42 1.07-5.36 2.587-5.36 2.587s5.098-2.847 10.852-3.008zm7.351 3.095l.257-.017s-1.468-1.78-4.278-2.648c1.58.642 2.954 1.493 4.021 2.665zm.42.74c.039-.068.166.217.263.337.004.024.01.039-.045.027-.005-.025-.013-.032-.013-.032s-.135-.08-.177-.137c-.041-.057-.049-.157-.028-.195zm3.448 8.479s.312-3.578-5.31-4.403a18.277 18.277 0 0 0-2.524-.187c-4.506.06-4.67-5.197-1.275-5.462 1.407-.116 3.087.643 4.73 1.408-.007.204.002.385.136.552.134.168.648.35.813.445.164.094.691.43 1.014.85.07-.131.654-.512.654-.512s-.14.003-.465-.119c-.326-.122-.713-.49-.722-.511-.01-.022-.015-.055.06-.07.059-.049-.072-.207-.13-.265-.058-.058-.445-.716-.454-.73-.009-.016-.012-.031-.04-.05-.085-.027-.46.04-.46.04s-.575-.283-.774-.893c.003.107-.099.224 0 .469-.3-.127-.558-.344-.762-.88-.12.305 0 .499 0 .499s-.707-.198-.82-.85c-.124.293 0 .469 0 .469s-1.153-.602-3.069-.61c-1.283-.118-1.55-2.374-1.43-2.754 0 0-1.85-.975-5.493-1.406-3.642-.43-6.628-.065-6.628-.065s6.45-.31 11.617 1.783c.176.785.704 2.094.989 2.723-.815.563-1.733 1.092-1.876 2.97-.143 1.878 1.472 3.53 3.474 3.58 1.9.102 3.214.116 4.806.942 1.52.84 2.766 3.4 2.89 5.703.132-1.709-.509-5.383-3.5-6.498 4.181.732 4.549 3.832 4.549 3.832zM12.68 5.663l-.15-.485s-2.484-.441-5.822-.204C3.37 5.211 0 6.38 0 6.38s6.896-1.735 12.68-.717Z",
+    linuxmint: "M5.438 5.906v8.438c0 2.06 1.69 3.75 3.75 3.75h5.625c2.06 0 3.75-1.69 3.75-3.75V9.656a2.827 2.827 0 0 0-2.813-2.812 2.8 2.8 0 0 0-1.875.737A2.8 2.8 0 0 0 12 6.844a2.827 2.827 0 0 0-2.812 2.812v4.688h1.875V9.656c0-.529.408-.937.937-.937s.938.408.938.937v4.688h1.875V9.656c0-.529.408-.937.937-.937s.938.408.938.937v4.688a1.86 1.86 0 0 1-1.875 1.875H9.188a1.86 1.86 0 0 1-1.875-1.875V5.906ZM12 0C5.384 0 0 5.384 0 12s5.384 12 12 12 12-5.384 12-12S18.616 0 12 0m0 1.875A10.11 10.11 0 0 1 22.125 12 10.11 10.11 0 0 1 12 22.125 10.11 10.11 0 0 1 1.875 12 10.11 10.11 0 0 1 12 1.875",
+    manjaro: "M2.182 0A2.177 2.177 0 0 0 0 2.182v19.636C0 23.027.973 24 2.182 24h4.363V6.545h8.728V0Zm15.273 0v24h4.363A2.177 2.177 0 0 0 24 21.818V2.182A2.177 2.177 0 0 0 21.818 0ZM8.727 8.727V24h6.546V8.727Z",
+    opensuse: "M10.724 0a12 12 0 0 0-9.448 4.623c1.464.391 2.5.727 2.81.832.005-.19.037-1.893.037-1.893s.004-.04.025-.06c.026-.026.065-.018.065-.018.385.056 8.602 1.274 12.066 3.292.427.25.638.517.902.786.958.99 2.223 5.108 2.359 5.957.005.033-.036.07-.054.083a5.177 5.177 0 0 1-.313.228c-.82.55-2.708 1.872-5.13 1.656-2.176-.193-5.018-1.44-8.445-3.699.336.79.668 1.58 1 2.371.497.258 5.287 2.7 7.651 2.651 1.904-.04 3.941-.968 4.756-1.458 0 0 .179-.108.257-.048.085.066.061.167.041.27-.05.234-.164.66-.242.863l-.065.165c-.093.25-.183.482-.356.625-.48.436-1.246.784-2.446 1.305-1.855.812-4.865 1.328-7.66 1.31-1.001-.022-1.968-.133-2.817-.232-1.743-.197-3.161-.357-4.026.269A12 12 0 0 0 10.724 24a12 12 0 0 0 12-12 12 12 0 0 0-12-12zM13.4 6.963a3.503 3.503 0 0 0-2.521.942 3.498 3.498 0 0 0-1.114 2.449 3.528 3.528 0 0 0 3.39 3.64 3.48 3.48 0 0 0 2.524-.946 3.504 3.504 0 0 0 1.114-2.446 3.527 3.527 0 0 0-3.393-3.64zm-.03 1.035a2.458 2.458 0 0 1 2.368 2.539 2.43 2.43 0 0 1-.774 1.706 2.456 2.456 0 0 1-1.762.659 2.461 2.461 0 0 1-2.364-2.542c.02-.655.3-1.26.777-1.707a2.419 2.419 0 0 1 1.756-.655zm.402 1.23c-.602 0-1.087.325-1.087.727 0 .4.485.725 1.087.725.6 0 1.088-.326 1.088-.725 0-.402-.487-.726-1.088-.726Z",
+    popos: "M12 0C5.372 0 0 5.373 0 12c0 6.628 5.372 12 12 12 6.627 0 12-5.372 12-12 0-6.627-5.373-12-12-12ZM9.64 2.918c1.091-.026 1.548.229 2.182.635a4.459 4.459 0 0 1 1.902 2.764c.254 1.141.178 2.029-.127 2.664v.05c-.609 1.294-1.622 2.335-3.043 2.842l1.217 3.172c.228.583.432 1.192.254 1.75-.177.558-.989.736-1.572.127-1.116-1.192-4.871-8.702-5.15-9.26-.279-.558-.584-1.016-.584-1.574.026-.837 1.318-1.7 1.953-2.131.634-.431 1.877-1.014 2.968-1.039Zm-.996 2.311c-.789.022-.358 1.669-.197 2.129.178.507.661 1.572 1.193 2.105.127.127.254.229.407.254.152.027.457-.127.584-.33a.932.932 0 0 0 .15-.559 3.232 3.232 0 0 0-.049-1.216c-.228-.787-.711-1.548-1.346-2.055-.127-.102-.279-.229-.457-.279a.901.901 0 0 0-.285-.049Zm8.414 2.027a2.283 2.283 0 0 1 1.588.636c.305.279.33.582.229.963-.102.38-.457 1.194-.736 1.777l-.709 1.344c-1.37 2.435-1.649 2.689-2.03 2.537-.456-.178-.304-2.614.127-5.582.127-.812.329-1.217.557-1.42.171-.152.6-.248.975-.254l-.001-.001Zm-1.859 8.332c.554.011.789.7.656 1.232a.861.861 0 0 1-.379.559c-.203.127-.685.127-.965-.102-.278-.228-.33-.609-.254-.914.076-.304.331-.635.686-.736a.757.757 0 0 1 .256-.039Zm-8.604 2.805h10.809c.52 0 .938.419.938.939v.074c0 .52-.418.94-.938.94H6.595a.936.936 0 0 1-.937-.94v-.074c0-.52.417-.939.937-.939Z",
+    ubuntu: "M17.61.455a3.41 3.41 0 0 0-3.41 3.41 3.41 3.41 0 0 0 3.41 3.41 3.41 3.41 0 0 0 3.41-3.41 3.41 3.41 0 0 0-3.41-3.41zM12.92.8C8.923.777 5.137 2.941 3.148 6.451a4.5 4.5 0 0 1 .26-.007 4.92 4.92 0 0 1 2.585.737A8.316 8.316 0 0 1 12.688 3.6 4.944 4.944 0 0 1 13.723.834 11.008 11.008 0 0 0 12.92.8zm9.226 4.994a4.915 4.915 0 0 1-1.918 2.246 8.36 8.36 0 0 1-.273 8.303 4.89 4.89 0 0 1 1.632 2.54 11.156 11.156 0 0 0 .559-13.089zM3.41 7.932A3.41 3.41 0 0 0 0 11.342a3.41 3.41 0 0 0 3.41 3.409 3.41 3.41 0 0 0 3.41-3.41 3.41 3.41 0 0 0-3.41-3.41zm2.027 7.866a4.908 4.908 0 0 1-2.915.358 11.1 11.1 0 0 0 7.991 6.698 11.234 11.234 0 0 0 2.422.249 4.879 4.879 0 0 1-.999-2.85 8.484 8.484 0 0 1-.836-.136 8.304 8.304 0 0 1-5.663-4.32zm11.405.928a3.41 3.41 0 0 0-3.41 3.41 3.41 3.41 0 0 0 3.41 3.41 3.41 3.41 0 0 0 3.41-3.41 3.41 3.41 0 0 0-3.41-3.41z",
+    windows: "M3 3h8.5v8.5H3zM12.5 3H21v8.5h-8.5zM3 12.5h8.5V21H3zM12.5 12.5H21V21h-8.5z",
+    zorin: "M4 18.944L5.995 22.4h12.01L20 18.944H4zM24 12l-2.013 3.488H9.216l12.771-6.976L24 12zM0 12l2.013-3.488h12.771L2.013 15.488 0 12zm4-6.944L5.995 1.6h12.01L20 5.056H4z",
+  };
+  const osTile = (o) => o.logo ? `<svg viewBox="0 0 24 24" aria-hidden="true" class="os-logo"><path d="${OS_LOGO[o.logo]}"/></svg>` : esc(o.tile);
+  const OS_FAMS = ["all", "windows", "linux", "macos", "other", "tools"];
+
+  function viewOs() {
+    const f = S.osf, q = f.q.trim().toLowerCase(), here = (S.boot.system.os_name || "").toLowerCase();
+    const host = (u) => u.replace(/^https?:\/\//, "").split("/")[0].replace(/^www\./, "");
+    const shown = OS_DL.filter((o) => (f.fam === "all" || o.fam === f.fam) && (!q || (o.name + " " + t("os_d_" + o.id)).toLowerCase().includes(q)));
+    $("#main").innerHTML = `<div class="page">
+      <div class="page-head"><div><h1>${t("os_title")}</h1><p>${t("os_sub")}</p></div>
+        <span class="toolbar"><label class="search">${icon("search")}<span class="sr">${t("search")}</span><input id="osq" type="search" placeholder="${t("search")}" value="${esc(f.q)}" autocomplete="off"></label>
+          <button class="btn primary" data-act="os-hash" style="height:36px">${icon("shield")}${t("hash_btn")}</button></span></div>
+      <div class="toolbar"><span class="seg" role="group">${OS_FAMS.map((k) => `<button data-osfam="${k}" aria-pressed="${f.fam === k}">${t(k === "all" ? "all" : "os_f_" + k)}</button>`).join("")}</span></div>
+      ${shown.length ? `<section class="cards os-cards">${shown.map((o) => `<div class="card os-card fam-${o.fam}">
+          <span class="head"><span class="tile" ${o.c ? `style="background:${o.c}"` : ""}>${osTile(o)}</span><span class="name">${esc(o.name)}</span>${here.includes(o.name.toLowerCase()) ? `<span class="pill accent">${t("os_this")}</span>` : ""}</span>
+          <span class="os-desc">${t("os_d_" + o.id)}</span>
+          <span class="os-foot"><span class="mono muted">${esc(host(o.url))}</span><button class="btn small primary" data-url="${esc(o.url)}">${icon("download")}${t(o.fam === "tools" ? "os_get_tool" : "os_get")}</button></span>
+        </div>`).join("")}</section>` : `<div class="empty"><strong>${t("no_results")}</strong></div>`}
+      <p class="muted os-note">${icon("info", "i-sm")}${t("os_note")}</p>
+    </div>`;
+    const qi = $("#osq");
+    qi.addEventListener("input", () => { S.osf.q = qi.value; const pos = qi.selectionStart; viewOs(); const n = $("#osq"); n.focus(); n.setSelectionRange(pos, pos); });
+  }
+
+  // ------------------------------------------------------------------ file hashes
+  const HASH_LEN = { 32: "md5", 40: "sha1", 64: "sha256", 128: "sha512" };
+  const HASH_NAME = { sha256: "SHA-256", sha1: "SHA-1", md5: "MD5", sha512: "SHA-512" };
+  const H = { algo: "sha256", busy: false, path: "" };
+
+  function hashDialog() {
+    modal(`<h2>${t("hash_title")}</h2><p class="muted" style="margin:0">${t("hash_sub")}</p>
+      <label class="field"><span>${t("hash_file")}</span><span style="display:flex;gap:8px">
+        <input class="input mono" id="hpath" placeholder="${t("hash_file_ph")}" style="flex:1" autocomplete="off" value="${esc(H.path)}">
+        ${S.boot.native_dialogs ? `<button class="btn" type="button" id="hpick">${icon("folder")}${t("hash_pick")}</button>` : ""}</span></label>
+      <label class="field"><span>${t("hash_expected")}</span><input class="input mono" id="hexp" placeholder="${t("hash_expected_ph")}" autocomplete="off"></label>
+      <div class="field"><span>${t("hash_algo")}</span><span class="seg" role="group" id="halgo">${Object.keys(HASH_NAME).map((a) => `<button type="button" data-halgo="${a}" aria-pressed="${H.algo === a}">${HASH_NAME[a]}</button>`).join("")}</span></div>
+      <div id="hres" aria-live="polite"></div>
+      <div class="actions"><button class="btn" data-close>${t("close")}</button><button class="btn primary" id="hgo">${t("hash_run")}</button></div>`);
+    const setAlgo = (a) => { H.algo = a; document.querySelectorAll("[data-halgo]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.halgo === a)); };
+    document.querySelectorAll("[data-halgo]").forEach((b) => { b.onclick = () => setAlgo(b.dataset.halgo); });
+    $("#hexp").addEventListener("input", () => { const v = cleanHash($("#hexp").value); if (/^[0-9a-f]+$/.test(v) && HASH_LEN[v.length]) setAlgo(HASH_LEN[v.length]); });
+    if ($("#hpick")) $("#hpick").onclick = async () => { const p = await api("pick_file"); if (p) $("#hpath").value = p; };
+    $("#hgo").onclick = runHash;
+    $("#hpath").addEventListener("keydown", (e) => { if (e.key === "Enter") runHash(); });
+  }
+  const cleanHash = (v) => String(v || "").replace(/^[a-z0-9-]+[:=]\s*/i, "").replace(/\s+/g, "").toLowerCase();
+
+  async function runHash() {
+    if (H.busy) return;
+    const path = $("#hpath").value.trim(), want = cleanHash($("#hexp").value);
+    if (!path) return $("#hpath").focus();
+    H.path = path;
+    H.busy = true;
+    $("#hgo").disabled = true;
+    $("#hres").innerHTML = `<div class="hash-run"><span class="muted">${t("hash_running")}</span><span class="progress"><i style="width:0%"></i></span><span class="mono" id="hpct">0%</span></div>`;
+    let r;
+    try { r = await api("file_hash", path, H.algo); } catch (e) { r = { ok: false, error: e.message }; }
+    H.busy = false;
+    const box = $("#hres");
+    if (!box) return;                     // the dialog was closed meanwhile
+    $("#hgo").disabled = false;
+    if (!r.ok) { box.innerHTML = `<div class="hash-out bad">${esc(r.error === "not_found" ? t("hash_nofile") : r.error)}</div>`; return; }
+    const verdict = !want ? "" : want === r.hash
+      ? `<div class="hash-verdict ok">${icon("check")}${t("hash_match")}</div>`
+      : `<div class="hash-verdict bad">${icon("x")}${t(HASH_LEN[want.length] && HASH_LEN[want.length] !== r.algo ? "hash_other_algo" : "hash_mismatch")}</div>`;
+    box.innerHTML = `${verdict}<div class="hash-out"><span class="muted">${esc(r.name)} · ${fmtSize(r.size)} · ${HASH_NAME[r.algo]}</span>
+      <span class="hash-val"><code class="mono">${esc(r.hash)}</code><button class="btn small" type="button" id="hcopy">${t("copy")}</button></span></div>`;
+    $("#hcopy").onclick = () => navigator.clipboard.writeText(r.hash).then(() => toast(t("copied")));
+  }
+
+  function onHashProgress(ev) {
+    const bar = $("#hres .progress > i"), pct = $("#hpct");
+    if (bar) bar.style.width = ev.pct + "%";
+    if (pct) pct.textContent = ev.pct + "%";
+  }
+
   // ================================================================== PROFILES
   function viewProfiles() {
     $("#main").innerHTML = `<div class="page">
@@ -1983,7 +2129,7 @@
 
   // ================================================================== delegated input
   document.addEventListener("click", async (e) => {
-    const el = e.target.closest("[data-nav],[data-act],[data-update],[data-uninstall],[data-preset],[data-show],[data-cat],[data-tcat],[data-tcat-card],[data-tshow],[data-layout],[data-tlayout],[data-detail],[data-url],[data-close],[data-parts],[data-pres],[data-mres],[data-bmode],[data-rpick],[data-open],[data-pact],[data-set-style],[data-set-theme],[data-lang],[data-accent],[data-prefer],[data-tweak-run],[data-tweak-do],[data-startup-del],[data-startup-reveal],[data-startup-vt],[data-sshow],[data-toggle-timeout-panel],[data-close-timeout-panel],[data-select-timeout],[data-apply-timeout],.row[data-pkg],.app-card[data-pkg],.tweak-card[data-tweak-row],.tweak-list-item[data-tweak-row]");
+    const el = e.target.closest("[data-nav],[data-act],[data-update],[data-uninstall],[data-preset],[data-show],[data-cat],[data-tcat],[data-tcat-card],[data-tshow],[data-layout],[data-tlayout],[data-detail],[data-url],[data-close],[data-parts],[data-pres],[data-mres],[data-bmode],[data-rpick],[data-open],[data-pact],[data-set-style],[data-set-theme],[data-lang],[data-accent],[data-prefer],[data-tweak-run],[data-tweak-do],[data-startup-del],[data-startup-reveal],[data-startup-vt],[data-sshow],[data-osfam],[data-toggle-timeout-panel],[data-close-timeout-panel],[data-select-timeout],[data-apply-timeout],.row[data-pkg],.app-card[data-pkg],.tweak-card[data-tweak-row],.tweak-list-item[data-tweak-row]");
     if (!el) { if (e.target.id === "modal") closeModal(); return; }
     const d = el.dataset;
     try {
@@ -2109,6 +2255,7 @@
       if (d.startupReveal) return startupReveal(d.startupReveal, d.what);
       if (d.startupVt) return startupVt(d.startupVt);
       if (d.sshow) { S.sf.show = d.sshow; return viewStartup(); }
+      if (d.osfam) { S.osf.fam = d.osfam; return viewOs(); }
       if (d.tweakRun) return runTweak(d.tweakRun, "apply");
       if (d.tweakDo) return runTweak(d.tweakDo, d.a);
       switch (d.act) {
@@ -2123,6 +2270,7 @@
           el.hidden = true;
           return renderTweaksList();
         }
+        case "os-hash": return hashDialog();
         case "startup-refresh": S.startup = null; S.startupSig = {}; S.startupVt = {}; return viewStartup();
         case "startup-snapshot": return startupSnapshot();
         case "vt-clear": return setSetting({ vt_api_key: "" });
