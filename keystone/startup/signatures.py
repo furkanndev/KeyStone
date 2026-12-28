@@ -69,6 +69,16 @@ def classify(raw: dict) -> dict:
             "target": str(raw.get("target") or "")}
 
 
+def file_signature(path: str) -> dict | None:
+    """``classify`` for one file, or None when it could not be checked."""
+    r = proc.run(ps(INSPECT_SCRIPT), timeout=120, env={"KS_PATHS": json.dumps([path])})
+    try:
+        rec = json.loads(r.out.strip().lstrip("\ufeff") or "{}").get(path) if r.ok else None
+    except (ValueError, AttributeError):
+        rec = None
+    return {**classify(rec), "status": str(rec.get("status") or "")} if isinstance(rec, dict) else None
+
+
 def _stamp(path: str) -> str:
     try:
         st = os.stat(path)

@@ -183,6 +183,10 @@ def main(argv: list[str] | None = None) -> int:
         ids = [i for i in args.items.split(",") if i] or [i["id"] for i in api.backup_items()
                                                           if i.get("supported") and i.get("found")
                                                           and (api.info.is_admin or not i.get("needs_admin"))]
+        target = api.backup_target(args.output)
+        if target["system_disk"]:
+            print(f"warning: {target['path']} is on the system disk; formatting this computer erases it. "
+                  "Copy the backup elsewhere or use -o.", file=sys.stderr)
         pw = getpass.getpass("Backup password: ") if args.password else ""
         return _wait(api, api.backup_start(ids, args.output, pw))
     if args.cmd == "restore":

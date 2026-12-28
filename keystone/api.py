@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -18,13 +19,13 @@ from typing import Callable
 
 from . import __version__, backup, catalog, setup_plan, tweaks, updater, updates
 from .backup import archive
-from .core import proc
-from .core.paths import resource
+from .core import paths, proc
 from .core.system import MACOS, WINDOWS, detect
 from .jobs import JobManager
 from .pkg import github, programs
 from .pkg.registry import managers_for, sources_for
 from .store import Store
+from .tweaks.engine import ps_quote
 
 
 class Api:
@@ -45,7 +46,10 @@ class Api:
         self._warm: dict = {}
         self._warm_lock = threading.Lock()
         self._warming = False               # True while the welcome window is loading things
-        self.jobs = JobManager(self.info, self._managers, lambda: self.store.settings, lambda: self.store.custom_apps())
+        self.jobs = JobManager(self.info, self._managers, lambda: self.store.settings, lambda: self.store.custom_apps(),
+                               data_dir=self.store.path.parent)
+        self._auto_backup_on = False
+        self._auto_job = ""
         self.jobs.on_finished.append(self._after_job)
         self.dialogs = None                 # set by the GUI host (pywebview window)
         self._update: dict = {"state": "idle", "progress": 0.0}
@@ -67,6 +71,8 @@ class Api:
             self._set_app_updates(entries=[e for e in self._app_updates["entries"] if e["id"] not in finished])
         if job.kind in ("install",) or (job.kind == "restore"):
             self.scan(force=True)
+        if job.id == self._auto_job and job.state == "done":
+            self.store.set_settings(backup_auto_last=int(time.time()))
         if job.kind == "tweaks":
             self.jobs.emit({"type": "tweaks"})
 
@@ -143,6 +149,7 @@ class Api:
     # -- bootstrap --------------------------------------------------------------
     def bootstrap(self) -> dict:
         self._auto_update_check()
+        self._auto_backup_loop()
         mgrs = managers_for(self.info, only_available=False)
         return {
             "update": self._update,
@@ -287,8 +294,8 @@ class Api:
         cmds = []
         for (pm, kind), pkgs in groups.items():
             if pm == "winget":
-                cmds += [f"winget install --id {p} --exact --silent --accept-package-agreements --accept-source-agreements"
-                         for p in pkgs]
+                cmds += [f"winget install --id {p} --exact --silent " + (f"--custom {ps_quote(kind)} " if kind else "")
+                         + "--accept-package-agreements --accept-source-agreements" for p in pkgs]
             elif pm == "brew":
                 cmds.append(f"brew install {'--cask ' if kind == 'cask' else ''}{' '.join(pkgs)}")
             elif pm == "apt":
@@ -303,7 +310,7 @@ class Api:
                 cmds.append("flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo")
                 cmds.append(f"flatpak install --user -y flathub {' '.join(pkgs)}")
             elif pm == "snap":
-                cmds += [f"sudo snap install {p}" for p in pkgs]
+                cmds += [f"sudo snap install {p}" + (" --classic" if kind == "classic" else "") for p in pkgs]
         if self.info.os == WINDOWS:
             text = "# KeyStone install script (PowerShell)\n" + "\n".join(cmds + lines) + "\n"
             ext = ".ps1"
@@ -365,7 +372,7 @@ class Api:
         else:
             final_desc_dict = {"tr": app_desc, "en": app_desc}
 
-        # Download and cache the icon locally if possible, plus keep base64 data URI
+        # Keep the icon with the app itself, so it also shows offline and travels with an exported profile
         icon_data_uri = ""
         if icon_url and not icon_url.startswith("data:"):
             try:
@@ -386,12 +393,6 @@ class Api:
                 except Exception:
                     pass
 
-                try:
-                    icon_dest = resource("ui", "assets", "apps", f"{clean_id}.png")
-                    icon_dest.parent.mkdir(parents=True, exist_ok=True)
-                    icon_dest.write_bytes(img_bytes)
-                except Exception:
-                    pass
                 b64 = base64.b64encode(img_bytes).decode("ascii")
                 icon_data_uri = f"data:{content_type};base64,{b64}"
             except Exception:
@@ -427,17 +428,6 @@ class Api:
         target_pid = pid or self.store.data.get("active")
         ok = self.store.remove_custom_app(app_id, pid=target_pid)
         if ok:
-            still_used = any(
-                any(x.get("id") == app_id for x in p.get("custom_apps", []))
-                for p in self.store.profiles()
-            )
-            if not still_used:
-                try:
-                    icon_file = resource("ui", "assets", "apps", f"{app_id}.png")
-                    if icon_file.is_file():
-                        icon_file.unlink()
-                except Exception:
-                    pass
             self.jobs.emit({"type": "catalog"})
         return {"ok": ok}
 
@@ -600,7 +590,55 @@ class Api:
         return backup.detect_all(self.info)
 
     def list_backups(self, folder: str = "") -> list[dict]:
-        return archive.list_backups(Path(folder) if folder else self.store.backup_dir())
+        d = Path(folder) if folder else self.store.backup_dir()
+        auto = [{**b, "auto": True} for b in archive.list_backups(d / self.AUTO_DIR)]
+        return sorted(archive.list_backups(d) + auto, key=lambda b: b["mtime"], reverse=True)
+
+    # Automatic backups run unattended, so nobody can type a password and storing one would defeat it. They are therefore
+    # not encrypted and hold only items known to be free of secrets (a new item has to be added here on purpose). Their own folder keeps them from pushing out the
+    # user's backups when old ones are cleaned up.
+    AUTO_DIR = "auto"
+    AUTO_KEEP = 5
+    AUTO_ITEMS = {"apps", "tweaks", "browsers", "fonts", "windows_settings", "taskbar", "power_plan", "wallpaper",
+                  "startup_apps", "hosts"}
+
+    def _auto_backup(self) -> dict | None:
+        """Start the automatic backup if it is switched on, due and possible right now."""
+        s = self.store.settings
+        every = int(s.get("backup_every") or 0)
+        if not every or time.time() - int(s.get("backup_auto_last") or 0) < every * 86400:
+            return None
+        if any(j.state in ("running", "queued") for j in self.jobs.jobs.values()):
+            return None
+        folder = self.store.backup_dir()
+        if not folder.is_dir() and folder != paths.default_backup_dir():        # e.g. the USB disk is not plugged in
+            return None
+        ids = [i["id"] for i in self.backup_items() if i["id"] in self.AUTO_ITEMS and i["supported"] and i["found"]]
+        if not ids:
+            return None
+        snap = self.jobs.backup(ids, str(folder / self.AUTO_DIR), None, keep=int(s.get("backup_keep") or 0) or self.AUTO_KEEP)
+        self._auto_job = snap["id"]
+        return snap
+
+    def _auto_backup_loop(self) -> None:
+        if self._auto_backup_on:
+            return
+        self._auto_backup_on = True
+
+        def work() -> None:
+            time.sleep(120)                 # let the start-up scans finish first
+            while True:
+                try:
+                    self._auto_backup()
+                except Exception:
+                    pass
+                time.sleep(1800)
+        threading.Thread(target=work, daemon=True, name="keystone-auto-backup").start()
+
+    def backup_target(self, folder: str = "") -> dict:
+        """Where a backup would go and whether formatting this computer would erase it."""
+        p = folder or str(self.store.backup_dir())
+        return {"path": p, "system_disk": paths.on_system_disk(p)}
 
     def backup_start(self, ids: list[str], folder: str = "", password: str = "",
                      parts: dict | None = None) -> dict:
@@ -614,8 +652,9 @@ class Api:
             from .backup.crypto import BadPassword
             return {"ok": False, "error": "password" if isinstance(exc, BadPassword) else str(exc)}
 
-    def restore_start(self, path: str, password: str = "", ids: list[str] | None = None) -> dict:
-        return self.jobs.restore(path, password or None, ids)
+    def restore_start(self, path: str, password: str = "", ids: list[str] | None = None,
+                      extra: list[str] | None = None) -> dict:
+        return self.jobs.restore(path, password or None, ids, extra)
 
     # -- jobs -------------------------------------------------------------------
     def job_list(self) -> list[dict]:
@@ -624,6 +663,34 @@ class Api:
     def job_log(self, job_id: str) -> list[str]:
         j = self.jobs.jobs.get(job_id)
         return list(j.log) if j else []
+
+    def interrupted(self) -> list[dict]:
+        return self.jobs.interrupted()
+
+    def interrupted_resume(self, go: bool = True) -> int:
+        """Go on with the installs a restart cut short, or forget them."""
+        if go:
+            return self.jobs.resume_interrupted()
+        self.jobs.forget_interrupted()
+        return 0
+
+    def open_logs(self) -> bool:
+        folder = self.jobs.records.logs
+        folder.mkdir(parents=True, exist_ok=True)
+        return self.open_path(str(folder))
+
+    def error_report(self) -> dict:
+        """System details and the latest job logs as one text to attach to a bug report, without the user's folder,
+        user and computer name. Nothing is sent anywhere."""
+        s = self.info
+        parts = [f"KeyStone {__version__}", f"{s.os_name} · {s.arch} · admin={s.is_admin} · desktop={s.desktop or '-'}",
+                 "managers: " + ", ".join(self._managers())]
+        parts += [f"\n===== {name}\n{text}" for name, text in self.jobs.records.recent()]
+        text = "\n".join(parts)
+        for secret, shown in ((str(paths.home()), "~"), (paths.home().as_posix(), "~"), (s.hostname, "<pc>"), (s.username, "<user>")):
+            if len(secret) > 2:
+                text = re.sub(re.escape(secret), lambda _m, shown=shown: shown, text, flags=re.I)
+        return {"name": f"keystone-report-{time.strftime('%Y%m%d-%H%M')}.txt", "text": text}
 
     def job_cancel(self, job_id: str) -> bool:
         self.jobs.cancel(job_id)

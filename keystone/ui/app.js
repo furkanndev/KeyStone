@@ -203,6 +203,7 @@
     $("#app").setAttribute("aria-busy", "false");
     loadCatalog().then(() => api("updates_check")).then(setUpdates);      // in the background; the result arrives as an event
     api("job_list").then((list) => { list.forEach((j) => upsertJob(j)); renderDock(); });
+    offerResume();
     if (!S.boot.warming) takePreloaded();     // otherwise the welcome window is still loading; a 'warm' event follows
   }
 
@@ -224,6 +225,15 @@
       } else if (!S.startup && !S.startupLoading) loadStartup();
     }
     if (S.view === "tweaks" || S.view === "startup") renderView();
+  }
+
+  // An install that a restart cut short: go on only if the user says so.
+  async function offerResume() {
+    const left = await api("interrupted");
+    if (!left.length) return;
+    const names = left.slice(0, 12).map((a) => a.name).join(", ") + (left.length > 12 ? "…" : "");
+    const go = await confirmBox(t("resume_ask", { n: left.length, names }));
+    if (go !== undefined) await api("interrupted_resume", go);       // closed without an answer: ask again next time
   }
 
   async function loadCatalog() {
@@ -273,7 +283,8 @@
       if (S.view === "settings" && !$("#defdir:focus")) viewSettings();
     } else if (ev.type === "tweaks") {
       S.tweakBusy = {};
-      if (S.view === "tweaks") loadTweaks();
+      tweaksLoading = null;
+      if (S.view === "tweaks") loadTweaks(); else S.tweaks = null;       // read again when the page is opened
     }
   }
   function upsertJob(j) {
@@ -600,12 +611,21 @@
     return profile().apps.filter((id) => ok.has(id));
   }
 
-  let saveTimer = null;
+  // Changes are sent together a moment later; ``flushProfile`` sends them now, before anything reads the stored profile.
+  let saveTimer = null, unsaved = null;
   function saveProfile(values) {
+    const pid = profile().id;
+    if (unsaved && unsaved.pid !== pid) flushProfile();
     Object.assign(profile(), values);
+    unsaved = { pid, values: { ...(unsaved ? unsaved.values : {}), ...values } };
     clearTimeout(saveTimer);
-    const pid = profile().id, snapshot = { ...values };
-    saveTimer = setTimeout(() => api("profile_update", pid, snapshot).catch((e) => toast(e.message, true)), 300);
+    saveTimer = setTimeout(flushProfile, 300);
+  }
+  async function flushProfile() {
+    clearTimeout(saveTimer);
+    const u = unsaved;
+    unsaved = null;
+    if (u) await api("profile_update", u.pid, u.values).catch((e) => toast(e.message, true));
   }
   function toggleApp(id, on) {
     const set = new Set(profile().apps);
@@ -801,20 +821,30 @@
 
   async function exportScript() {
     const r = await api("export_script", selectedUsable());
-    const name = "keystone-install" + r.ext;
+    return offerText(t("export_script"), "keystone-install" + r.ext, r.text);
+  }
+
+  // Saved through a dialog in the native window, shown for copying in a browser.
+  async function offerText(title, name, text) {
     if (S.boot.native_dialogs) {
-      const p = await api("save_text", name, r.text);
+      const p = await api("save_text", name, text);
       if (p) toast(t("saved_to", { p }));
       return;
     }
-    modal(`<h2>${t("export_script")}</h2><pre class="log" style="max-height:50vh;border-radius:8px">${esc(r.text)}</pre>
+    modal(`<h2>${esc(title)}</h2><pre class="log" style="max-height:50vh;border-radius:8px">${esc(text)}</pre>
       <div class="actions"><button class="btn" data-act="copy-script">${t("copy")}</button><button class="btn primary" data-close>${t("close")}</button></div>`);
-    $("[data-act=copy-script]").onclick = () => navigator.clipboard.writeText(r.text).then(() => toast(t("copied")));
+    $("[data-act=copy-script]").onclick = () => navigator.clipboard.writeText(text).then(() => toast(t("copied")));
   }
 
   // ================================================================== TWEAKS
+  // Reading every tweak takes seconds, so a load that is already on its way is shared.
+  let tweaksLoading = null;
   async function loadTweaks() {
-    S.tweaks = await api("get_tweaks");
+    const mine = tweaksLoading = tweaksLoading || api("get_tweaks");
+    let got;
+    try { got = await mine; } finally { if (tweaksLoading === mine) tweaksLoading = null; else got = null; }
+    if (!got) return;               // a tweak changed meanwhile: a newer load brings the answer
+    S.tweaks = got;
     if (S.view === "tweaks") viewTweaks();
   }
 
@@ -1282,7 +1312,7 @@
     viewTweaks();
     if (isLockId(id)) {
       const sec = action === "apply"
-        ? (S.lockTimeoutSelected && S.lockTimeoutSelected !== "custom" ? S.lockTimeoutSelected : (S.lockTimeoutCustom ? S.lockTimeoutCustom * 60 : 1800))
+        ? (Number.isInteger(S.lockTimeoutSelected) ? S.lockTimeoutSelected : (S.lockTimeoutCustom ? S.lockTimeoutCustom * 60 : 1800))
         : 60;
       const r = await api("set_lock_screen_timeout", sec, action !== "apply");
       if (r && r.ok === false) toast(r.error || "error", true);
@@ -1591,6 +1621,7 @@
   // ================================================================== BACKUP
   async function refreshBackups() {
     try { S.backups = await api("list_backups", S.bform.folder); } catch (e) { S.backups = []; }
+    try { S.btarget = await api("backup_target", S.bform.folder); } catch (e) { S.btarget = null; }
     if (S.view === "backup") viewBackup();
   }
 
@@ -1634,8 +1665,14 @@
 
   const compatLabel = (r) => t(r === "any" ? "any_os" : r === "family" ? "same_family" : "same_os");
 
+  // An empty list means "never chosen": the usual items. Unticking everything is stored as NO_ITEMS to tell them apart.
+  const NO_ITEMS = "none";
+  const backupIds = () => profile().backup.length ? profile().backup.filter((id) => id !== NO_ITEMS)
+    : S.backupItems.filter((i) => i.found && !i.heavy).map((i) => i.id);
+  const saveBackupIds = (ids) => saveProfile({ backup: ids.length ? ids : [NO_ITEMS] });
+
   function backupPane() {
-    const sel = new Set(profile().backup.length ? profile().backup : S.backupItems.filter((i) => i.found && !i.heavy).map((i) => i.id));
+    const sel = new Set(backupIds());
     const usable = S.backupItems.filter((i) => i.supported && i.found);
     const chosen = usable.filter((i) => sel.has(i.id));
     const size = chosen.reduce((a, i) => a + partsSize(i), 0);
@@ -1656,7 +1693,8 @@
     <aside class="sidepanel" aria-label="${t("mode_backup")}">
       <div class="field"><span>${t("target_folder")}</span><span class="toolbar" style="flex-wrap:nowrap">
         <input class="input mono grow" id="bfolder" value="${esc(S.bform.folder)}" aria-label="${t("target_folder")}">
-        ${S.boot.native_dialogs ? `<button class="btn small" data-act="pick-folder">${t("change")}</button>` : ""}</span></div>
+        ${S.boot.native_dialogs ? `<button class="btn small" data-act="pick-folder">${t("change")}</button>` : ""}</span>
+        ${S.btarget && S.btarget.system_disk ? `<small id="bdisk" role="alert" style="color:var(--warn)">${t("bk_disk_warn")}</small>` : ""}</div>
       <hr>
       <div class="kv"><span class="muted">${t("selected_items")}</span><strong>${chosen.length} / ${usable.length}</strong></div>
       <div class="kv"><span class="muted">${t("est_size")}</span><strong>${fmtSize(size)}</strong></div>
@@ -1670,9 +1708,11 @@
       <hr>
       <div class="field"><span>${t("recent")}</span>${S.backups.length ? S.backups.slice(0, 5).map((b) => `<div class="kv" style="font-size:13px">
         <button class="btn ghost small" style="padding:0;height:auto" data-open="${esc(b.path)}">${esc(b.host ? b.host.hostname + " · " + fmtDate(b.mtime) : b.name)}</button>
-        <span class="muted">${b.encrypted ? icon("lock") : ""}${fmtSize(b.size)}</span></div>`).join("") : `<span class="muted" style="font-size:13px">${t("no_backups")}</span>`}</div>
+        <span class="muted">${b.auto ? t("bk_auto_tag") + " · " : ""}${b.encrypted ? icon("lock") : ""}${fmtSize(b.size)}</span></div>`).join("") : `<span class="muted" style="font-size:13px">${t("no_backups")}</span>`}</div>
     </aside></div>`;
   }
+
+  const restoreIds = () => S.restore.plan.items.filter((i) => i.compatible && !S.restore.skip.includes(i.id)).map((i) => i.id);
 
   function restorePane() {
     const R = S.restore, plan = R.plan;
@@ -1689,8 +1729,11 @@
         <tbody>${plan.apps.map((a) => { const nm = (id) => (S.catalog.find((x) => x.id === id) || { name: id }).name;
           return `<tr><td>${esc(nm(a.from))}</td><td class="muted">→</td><td>${a.to ? esc(nm(a.to)) : "—"}</td>
           <td><span class="pill ${a.action === "install" ? "ok" : a.action === "alternative" ? "warn" : ""}">${t("a_" + a.action)}</span></td></tr>`; }).join("")}</tbody></table></div></section>` : ""}
+      ${(plan.extra || []).length ? `<section id="rextra"><h2 class="group-title">${t("extra_title")}</h2><p class="muted" style="margin:0 0 8px">${t("extra_sub")}</p>
+        <div class="panel" style="overflow-x:auto"><table class="map"><tbody>${plan.extra.map((a) => `<tr><td><label class="check">${a.action === "install" ? `<input type="checkbox" class="sel" data-rextra="${esc(a.pm + ":" + a.id)}" ${R.extra.has(a.pm + ":" + a.id) ? "checked" : ""} ${restoreIds().includes("apps") ? "" : "disabled"}>` : ""}<span>${esc(a.id)}</span></label></td><td class="muted">${esc(a.pm)}</td>
+          <td><span class="pill ${a.action === "install" ? "ok" : "warn"}">${t(a.action === "install" ? "a_install" : "a_manual")}</span></td></tr>`).join("")}</tbody></table></div></section>` : ""}
       <p class="muted" style="margin:0">${t("restore_note")}</p>
-      <div class="toolbar"><span class="grow"></span><button class="btn primary" data-act="start-restore">${t("start_restore")}</button></div>`;
+      <div class="toolbar"><span class="grow"></span><button class="btn primary" data-act="start-restore" ${restoreIds().length ? "" : "disabled"}>${t("start_restore")}</button></div>`;
     }
     return `<div class="sidepanel">
       <div class="field"><span>${t("choose_backup")}</span><span class="toolbar" style="flex-wrap:nowrap">
@@ -1727,7 +1770,7 @@
     R.loading = true; R.error = ""; viewBackup();
     const r = await api("restore_plan", R.path, R.pw);
     R.loading = false;
-    if (r.ok) { R.plan = r; R.skip = []; } else { R.plan = null; R.error = r.error; }
+    if (r.ok) { R.plan = r; R.skip = []; R.extra = new Set((r.extra || []).filter((a) => a.action === "install" && !a.part).map((a) => a.pm + ":" + a.id)); } else { R.plan = null; R.error = r.error; }
     viewBackup();
   }
 
@@ -1886,10 +1929,10 @@
         <span class="toolbar">${S.boot.native_dialogs ? `<button class="btn" data-act="import-profile">${t("import")}</button>` : ""}<button class="btn primary" data-act="new-profile">${t("new_profile")}</button></span></div>
       <section class="cards">${S.boot.profiles.map((p) => {
         const act = p.id === S.boot.active;
-        const ghCount = (p.custom_apps || []).length;
+        const ghCount = (p.custom_apps || []).length, bkCount = p.backup.filter((id) => id !== NO_ITEMS).length;
         const countText = ghCount > 0
-          ? t("p_counts_with_gh", { a: p.apps.length, gh: ghCount, t: p.tweaks.length, b: p.backup.length })
-          : t("p_counts", { a: p.apps.length, t: p.tweaks.length, b: p.backup.length });
+          ? t("p_counts_with_gh", { a: p.apps.length, gh: ghCount, t: p.tweaks.length, b: bkCount })
+          : t("p_counts", { a: p.apps.length, t: p.tweaks.length, b: bkCount });
         const repoList = ghCount > 0 ? (p.custom_apps || []).map((ca) => ca.name).join(", ") : "";
         return `<div class="card ${act ? "on" : ""}" style="cursor:default">
           <span class="head"><span class="tile">${esc(mono(p.name))}</span><span class="name">${esc(p.name)}</span>${act ? `<span class="pill accent">${t("active")}</span>` : ""}</span>
@@ -1909,6 +1952,7 @@
   }
 
   async function refreshBoot() {
+    await flushProfile();
     const b = await api("bootstrap");
     S.boot.profiles = b.profiles; S.boot.active = b.active; S.boot.settings = b.settings; S.boot.backup_dir = b.backup_dir;
   }
@@ -1981,6 +2025,7 @@
   }
 
   async function profileAction(act, pid) {
+    await flushProfile();
     const p = S.boot.profiles.find((x) => x.id === pid);
     if (act === "apply") return planProfile(pid);
     if (act === "save-tweaks") return saveTweaksToProfile(p);
@@ -2024,6 +2069,7 @@
           ${sys.os === "linux" ? `<div class="gr"><span class="t">${t("linux_pref")}<small>${t("pref_hint")}</small></span><span class="seg"><button data-prefer="native" aria-pressed="${s.prefer !== "flatpak"}">${t("pref_native")}</button><button data-prefer="flatpak" aria-pressed="${s.prefer === "flatpak"}">${t("pref_flatpak")}</button></span></div>` : ""}
           <div class="gr"><span class="t">${t("default_folder")}</span><input class="input mono" id="defdir" style="width:min(360px,100%)" value="${esc(s.backup_dir || S.boot.backup_dir)}">${S.boot.native_dialogs ? `<button class="btn small" data-act="pick-default">${t("change")}</button>` : ""}</div>
         </section>
+        ${sys.os === "windows" ? `<section class="grouped"><div class="gr"><span class="t">${t("rp_title")}<small>${t("rp_hint")}</small></span><input type="checkbox" class="sw" role="switch" id="rpoint" aria-label="${t("rp_title")}" ${s.restore_point !== false ? "checked" : ""}></div></section>` : ""}
         ${sys.os === "windows" ? `<section><h2>${t("vt_title")}</h2><div class="grouped">
           <div class="gr"><span class="t">${t("vt_enable")}<small>${t("vt_enable_hint")}</small></span><input type="checkbox" class="sw" role="switch" id="vten" ${s.vt_enabled ? "checked" : ""}></div>
           <div class="gr"><span class="t">${t("vt_key")}<small>${t("vt_key_hint")}</small></span><input class="input mono" id="vtkey" type="password" autocomplete="off" spellcheck="false" placeholder="${s.vt_key_set ? t("vt_key_saved") : t("vt_key_ph")}" style="width:min(360px,100%)">${s.vt_key_set ? `<button class="btn small" data-act="vt-clear">${t("vt_key_clear")}</button>` : ""}</div>
@@ -2034,6 +2080,7 @@
               ${(s.backup_extra_paths || []).map((p, i) => `<span class="gr-line" style="display:flex;gap:6px;align-items:center"><span class="mono grow" style="overflow-wrap:anywhere">${esc(p)}</span><button class="btn small ghost" data-act="bk-extra-del" data-i="${i}" aria-label="${t("remove_custom_app")}">✕</button></span>`).join("") || `<span class="muted">${t("bk_extra_none")}</span>`}
               <span style="display:flex;gap:6px"><input class="input mono" id="bkextra" placeholder="${t("bk_extra_ph")}" style="flex:1">${S.boot.native_dialogs ? `<button class="btn small" data-act="bk-extra-pick">${t("change")}</button>` : ""}<button class="btn small" data-act="bk-extra-add">${t("bk_extra_add")}</button></span>
             </span></div>
+          <div class="gr"><span class="t">${t("bk_auto")}<small>${t("bk_auto_hint")}</small></span><span class="seg" role="group" aria-label="${t("bk_auto")}">${[0, 1, 7, 30].map((n) => `<button data-bk-every="${n}" aria-pressed="${(s.backup_every || 0) === n}">${t("bk_auto_" + n)}</button>`).join("")}</span></div>
           <div class="gr"><span class="t">${t("bk_keep")}<small>${t("bk_keep_hint")}</small></span><input class="input mono" id="bkkeep" type="number" min="0" max="999" value="${s.backup_keep || 0}" style="width:90px"></div>
         </div></section>
         <section><h2>${t("upd_title")}</h2><div class="grouped">
@@ -2042,11 +2089,16 @@
           <div class="gr"><span class="t">${t("upd_auto_install")}<small>${t("upd_auto_install_hint")}</small></span><input type="checkbox" class="sw" role="switch" id="updinst" ${s.auto_update_install ? "checked" : ""}></div>
         </div></section>
         <section><h2>${t("managers")}</h2><div class="grouped">${S.boot.managers.map((m) => `<div class="gr"><span class="t">${esc(m.label)}</span><span class="pill ${m.available ? "ok" : ""}">${m.available ? icon("check") : t("missing")}</span></div>`).join("")}</div></section>
+        <section><h2>${t("trouble_title")}</h2><div class="grouped">
+          <div class="gr"><span class="t">${t("trouble_logs")}<small>${t("trouble_logs_hint")}</small></span><button class="btn small" data-act="open-logs">${t("trouble_open")}</button></div>
+          <div class="gr"><span class="t">${t("trouble_report")}<small>${t("trouble_report_hint")}</small></span><button class="btn small" data-act="save-report">${t("trouble_save")}</button></div>
+        </div></section>
         <section><h2>${t("about")}</h2><div class="grouped">
           <div class="gr"><span class="t">${t("version")}</span><span class="mono">KeyStone ${esc(S.boot.version)}</span></div>
           <div class="gr"><span class="t">${t("this_system")}</span><span class="mono">${esc(sys.os_name)} · ${esc(sys.arch)} · ${esc(sys.hostname)}</span></div>
         </div></section>
       </div></div>`;
+    document.querySelectorAll("[data-bk-every]").forEach((b) => b.addEventListener("click", () => setSetting({ backup_every: +b.dataset.bkEvery })));
     const bk = $("#bkkeep");
     if (bk) bk.addEventListener("change", () => setSetting({ backup_keep: Math.max(0, parseInt(bk.value, 10) || 0) }).then(() => toast(t("toast_saved"))));
     const ua = $("#updauto"), ui = $("#updinst");
@@ -2055,6 +2107,8 @@
       if (ui.checked && !(await confirmBox(t("upd_auto_install_hint")))) { ui.checked = false; return; }
       setSetting({ auto_update_install: ui.checked });
     });
+    const rpoint = $("#rpoint");
+    if (rpoint) rpoint.addEventListener("change", () => setSetting({ restore_point: rpoint.checked }));
     const vten = $("#vten");
     if (vten) vten.addEventListener("change", async () => {
       if (vten.checked && !(await confirmBox(t("vt_consent")))) { vten.checked = false; return; }
@@ -2150,7 +2204,7 @@
     if (modalResolve) { const r = modalResolve; modalResolve = null; r(value); }
   }
   function confirmBox(msg) {
-    return new Promise((res) => { modalResolve = res; modal(`<p style="margin:0">${esc(msg)}</p><div class="actions"><button class="btn" data-mres="0">${t("cancel")}</button><button class="btn primary" data-mres="1">OK</button></div>`); });
+    return new Promise((res) => { modalResolve = res; modal(`<p style="margin:0;white-space:pre-line;overflow-wrap:anywhere">${esc(msg)}</p><div class="actions"><button class="btn" data-mres="0">${t("cancel")}</button><button class="btn primary" data-mres="1">OK</button></div>`); });
   }
   function promptBox(title, value) {
     return new Promise((res) => {
@@ -2234,7 +2288,7 @@
         e.preventDefault();
         const item = S.backupItems.find((x) => x.id === d.parts);
         const r = await partsBox(item);
-        if (r) { S.bparts[item.id] = r.length === partIds(item).length ? undefined : r; if (!r.length) { const base = profile().backup.length ? profile().backup : S.backupItems.filter((x) => x.found && !x.heavy).map((x) => x.id); saveProfile({ backup: base.filter((x) => x !== item.id) }); } viewBackup(); }
+        if (r) { S.bparts[item.id] = r.length === partIds(item).length ? undefined : r; if (!r.length) { saveBackupIds(backupIds().filter((x) => x !== item.id)); } viewBackup(); }
         return;
       }
       if (d.pres) {
@@ -2371,22 +2425,27 @@
         case "pick-default": { const f = await api("pick_folder", ""); if (f) { await setSetting({ backup_dir: f }); await refreshBoot(); S.bform.folder = S.boot.backup_dir; viewSettings(); } return; }
         case "pick-backup": { const f = await api("pick_backup"); if (f) { S.restore.path = f; S.restore.plan = null; viewBackup(); } return; }
         case "start-backup": {
-          const ids = S.backupItems.filter((i) => i.supported && i.found && (profile().backup.length ? profile().backup.includes(i.id) : !i.heavy)).map((i) => i.id);
+          const ids = S.backupItems.filter((i) => i.supported && i.found && backupIds().includes(i.id)).map((i) => i.id);
           const parts = {};
           ids.forEach((id) => { if (S.bparts[id]) parts[id] = S.bparts[id]; });
           if (await elevateForBackup(ids)) return;
+          const target = await api("backup_target", S.bform.folder);
+          if (target.system_disk && !(await confirmBox(t("bk_disk_confirm", { p: target.path })))) return;
           await api("backup_start", ids, S.bform.folder, S.bform.encrypt ? S.bform.pw : "", parts);
           S.dockOpen = true; S.bform.pw = S.bform.pw2 = ""; return viewBackup();
         }
         case "analyze": return analyze();
         case "start-restore": {
-          const ids = [...document.querySelectorAll("[data-ritem]")].filter((c) => c.checked).map((c) => c.dataset.ritem);
+          const ids = restoreIds();
+          if (!ids.length) return;
           if (await elevateForBackup(ids)) return;
-          await api("restore_start", S.restore.path, S.restore.pw, ids);
+          await api("restore_start", S.restore.path, S.restore.pw, ids, ids.includes("apps") ? [...S.restore.extra] : []);
           S.dockOpen = true; return renderDock();
         }
         case "new-profile": { const n = await promptBox(t("new_profile"), ""); if (!n) return; await api("profile_create", n, ""); await refreshBoot(); await loadCatalog(); return renderView(); }
         case "import-profile": { const p = await api("profile_import"); if (p) { await refreshBoot(); await loadCatalog(); renderView(); } return; }
+        case "open-logs": return api("open_logs");
+        case "save-report": { const r = await api("error_report"); return offerText(t("trouble_report"), r.name, r.text); }
         case "cancel-job": return api("job_cancel", S.dockJob);
         case "dismiss-job": S.dockJob = null; S.dockOpen = false; return renderDock();
         case "toggle-dock": S.dockOpen = !S.dockOpen; return renderDock();
@@ -2402,11 +2461,16 @@
     if (el.dataset.startupStart) return startupSetStart(el.dataset.startupStart, el.value);
     if (el.dataset.suHidems !== undefined) { S.sf.hideMs = el.checked; localSet("ks_su_hidems", el.checked ? "1" : "0"); return viewStartup(); }
     if (el.dataset.other !== undefined) { S.f.other = el.checked; return viewApps(); }
+    if (el.dataset.ritem) {
+      const R = S.restore;
+      R.skip = el.checked ? R.skip.filter((x) => x !== el.dataset.ritem) : [...R.skip, el.dataset.ritem];
+      return viewBackup();
+    }
+    if (el.dataset.rextra) { S.restore.extra[el.checked ? "add" : "delete"](el.dataset.rextra); return; }
     if (el.dataset.bitem) {
-      const base = profile().backup.length ? profile().backup : S.backupItems.filter((i) => i.found && !i.heavy).map((i) => i.id);
-      const set = new Set(base);
+      const set = new Set(backupIds());
       el.checked ? set.add(el.dataset.bitem) : set.delete(el.dataset.bitem);
-      saveProfile({ backup: [...set] });
+      saveBackupIds([...set]);
       return viewBackup();
     }
     if (el.id === "benc") { S.bform.encrypt = el.checked; return viewBackup(); }

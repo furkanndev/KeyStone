@@ -1,6 +1,7 @@
 """Backup item interface and shared helpers."""
 from __future__ import annotations
 
+import filecmp
 import os
 import shutil
 import stat
@@ -95,7 +96,7 @@ def restore_file(src: Path, dst: Path, private: bool = False) -> bool:
     """Copy a file into place, keeping any existing different file as *.keystone-old."""
     dst.parent.mkdir(parents=True, exist_ok=True)
     if dst.exists():
-        if dst.read_bytes() == src.read_bytes():
+        if filecmp.cmp(src, dst, shallow=False):
             return False
         old = dst.with_name(dst.name + ".keystone-old")
         if not old.exists():
@@ -104,6 +105,13 @@ def restore_file(src: Path, dst: Path, private: bool = False) -> bool:
     if private and os.name != "nt":
         dst.chmod(stat.S_IRUSR | stat.S_IWUSR)
     return True
+
+
+def log_restored(ctx: Ctx, restored: int, failed: int) -> None:
+    ctx.log(ctx.t(f"{restored} dosya geri yüklendi", f"{restored} files restored"))
+    if failed:
+        ctx.log(ctx.t(f"⚠ {failed} dosya yazılamadı; ilgili uygulamaları kapatıp yeniden deneyin",
+                      f"⚠ {failed} files could not be written; close the apps concerned and try again"))
 
 
 def dir_size(p: Path) -> int:

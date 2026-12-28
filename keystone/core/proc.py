@@ -114,11 +114,19 @@ def kill_tree(p: subprocess.Popen) -> None:
             pass
 
 
+def located(cmd: Sequence[str]) -> list[str]:
+    """``cmd`` with winget's full path: its folder is missing from PATH in some sessions."""
+    cmd = list(cmd)
+    if IS_WIN and cmd and cmd[0] == "winget":
+        cmd[0] = which("winget") or cmd[0]
+    return cmd
+
+
 def run(cmd: Sequence[str], timeout: float | None = 120, env: dict | None = None,
         input: str | None = None, cwd: str | None = None) -> Result:
     """Run a command and capture combined output. Never raises for exit codes."""
     try:
-        cp = subprocess.run(list(cmd), capture_output=True, text=True, encoding="utf-8",
+        cp = subprocess.run(located(cmd), capture_output=True, text=True, encoding="utf-8",
                             errors="replace", timeout=timeout, env=_env(env), input=input,
                             cwd=cwd, **_popen_kwargs())
         return Result(cp.returncode, (cp.stdout or "") + (cp.stderr or ""))
@@ -134,7 +142,7 @@ def stream(cmd: Sequence[str], on_line: Callable[[str], None], token: CancelToke
            env: dict | None = None, cwd: str | None = None) -> int:
     """Run a command, calling ``on_line`` for each output line. Returns exit code."""
     try:
-        p = subprocess.Popen(list(cmd), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        p = subprocess.Popen(located(cmd), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              stdin=subprocess.DEVNULL, env=_env(env), cwd=cwd, **_popen_kwargs())
     except FileNotFoundError:
         on_line(f"command not found: {cmd[0]}")
@@ -282,11 +290,12 @@ def relaunch_as_admin(extra_args: Sequence[str] | None = None) -> bool:
     if extra_args:
         clean_argv.extend(extra_args)
 
-    params = " ".join(shlex.quote(a) for a in clean_argv)
-    exe = sys.executable
+    params = subprocess.list2cmdline(clean_argv)
+    exe, cwd = sys.executable, None
     if not getattr(sys, "frozen", False):
         params = f'-m keystone {params}'
-    rc = ctypes.windll.shell32.ShellExecuteW(None, "runas", exe, params, None, 1)  # type: ignore[attr-defined]
+        cwd = str(Path(__file__).resolve().parents[2])     # elevated programs start in System32
+    rc = ctypes.windll.shell32.ShellExecuteW(None, "runas", exe, params, cwd, 1)  # type: ignore[attr-defined]
     return rc > 32
 
 

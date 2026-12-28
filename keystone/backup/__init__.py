@@ -14,6 +14,7 @@ from ..core.system import SystemInfo
 from . import archive
 from .base import Ctx
 from .items import BY_ID, ITEMS
+from .items.system import RUNTIME, extra_plan  # noqa: F401
 
 Progress = Callable[[str, str, float], None]   # (item_id, state, fraction)
 
@@ -77,13 +78,17 @@ def backup(info: SystemInfo, item_ids: list[str], folder: Path, password: str | 
         host = {"os": info.os, "os_name": info.os_name, "hostname": info.hostname, "arch": info.arch,
                 "distro": info.distro_id, "desktop": info.desktop}
         archive.write_manifest(stage, host, results)
-        name = f"{datetime.now():%Y-%m-%d_%H%M}_{_safe_name(info.hostname)}{archive.EXT}"
-        dest = archive.pack(stage, folder / name, password or None)
+        name = f"{datetime.now():%Y-%m-%d_%H%M}_{_safe_name(info.hostname)}"
+        dest, n = folder / (name + archive.EXT), 1
+        while dest.exists():
+            n += 1
+            dest = folder / f"{name}_{n}{archive.EXT}"
+        archive.pack(stage, dest, password or None)
         _verify(dest, password, log, lang)
         log(f"→ {dest}")
         if keep:
             from .items.extra import prune_old_backups
-            prune_old_backups(folder, keep, log, lang)
+            prune_old_backups(folder, keep, log, lang, _safe_name(info.hostname))
         return {"path": str(dest), "size": dest.stat().st_size, "items": results}
     finally:
         shutil.rmtree(stage, ignore_errors=True)
@@ -141,11 +146,12 @@ def plan_restore(info: SystemInfo, path: Path, password: str | None) -> dict:
                 continue
             items.append({**item.meta(info), "backup": meta,
                           "compatible": bool(meta.get("ok")) and item.can_restore(info, src_os)})
-        apps = []
+        apps, extra = [], []
         pj = data / "apps" / "packages.json"
         if pj.exists():
-            ids = json.loads(pj.read_text(encoding="utf-8")).get("catalog", [])
-            apps = catalog.map_for_restore(ids, info, managers_for(info))
-        return {"manifest": {k: v for k, v in manifest.items() if k != "items"}, "items": items, "apps": apps}
+            pkgs, mgrs = json.loads(pj.read_text(encoding="utf-8")), managers_for(info)
+            apps = catalog.map_for_restore(pkgs.get("catalog", []), info, mgrs)
+            extra = extra_plan(pkgs, mgrs)
+        return {"manifest": {k: v for k, v in manifest.items() if k != "items"}, "items": items, "apps": apps, "extra": extra}
     finally:
         shutil.rmtree(data.parent, ignore_errors=True)

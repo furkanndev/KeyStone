@@ -410,7 +410,7 @@
    ],
    "mac": [
     {
-     "cask": "pycharm-ce"
+     "cask": "pycharm"
     }
    ],
    "linux": {
@@ -470,7 +470,7 @@
    ],
    "mac": [
     {
-     "brew": "node@22"
+     "brew": "node@24"
     }
    ],
    "linux": {
@@ -573,15 +573,15 @@
   },
   {
    "id": "drawio_portable",
-   "name": "draw.io Desktop (Portable)",
+   "name": "draw.io Desktop",
    "category": "dev",
    "desc": {
-    "tr": "Mimari, akış şeması ve UML diyagram aracı (Kurulumsuz Portable).",
-    "en": "Architecture, flowchart and UML diagram tool (portable, no install)."
+    "tr": "Mimari, akış şeması ve UML diyagram aracı.",
+    "en": "Architecture, flowchart and UML diagram tool."
    },
    "long": {
-    "tr": "Yazılım mimarisi, ağ topolojisi, veritabanı ER şemaları ve iş akışları tasarlamak için açık kaynaklı zengin diyagram oluşturucu. Kurulumsuz taşınabilir çalışır.",
-    "en": "Open-source diagram editor for software architecture, network topologies, database ER diagrams and workflows. Runs portable, with no installation."
+    "tr": "Yazılım mimarisi, ağ topolojisi, veritabanı ER şemaları ve iş akışları tasarlamak için açık kaynaklı zengin diyagram oluşturucu. İnternet olmadan da çalışır.",
+    "en": "Open-source diagram editor for software architecture, network topologies, database ER diagrams and workflows. Works offline."
    },
    "website": "https://www.drawio.com/",
    "presets": [
@@ -626,9 +626,6 @@
    "win": [
     {
      "winget": "DevinCook.Flowgorithm"
-    },
-    {
-     "url": "http://flowgorithm.org/download/files/Flowgorithm-Setup.zip"
     }
    ]
   },
@@ -863,7 +860,7 @@
    ],
    "mac": [
     {
-     "cask": "cursor"
+     "cask": "grok-build-app"
     }
    ],
    "alt": {
@@ -1253,11 +1250,6 @@
    ],
    "recommended": true,
    "win": [],
-   "mac": [
-    {
-     "cask": "vmware-fusion"
-    }
-   ],
    "web_only": true
   },
   {
@@ -1295,7 +1287,7 @@
     "tr": "GeForce Experience'ın yerini alan daha hafif, modern ve giriş yapma zorunluluğu olmayan resmi NVIDIA ekran kartı kontrol uygulamasıdır.",
     "en": "Official NVIDIA graphics card control app that replaces GeForce Experience. Lighter, more modern and with no required sign-in."
    },
-   "website": "https://www.nvidia.com/software/nvidia-app/",
+   "website": "https://www.nvidia.com/en-us/software/nvidia-app/",
    "presets": [
     "gamer"
    ],
@@ -1393,7 +1385,7 @@
     "tr": "PlayStation 5 DualSense kablosuz kontrolcünüzün yazılımını (firmware) PC üzerinden güncellemenizi ve DualSense Edge profillerini özelleştirmenizi sağlayan resmi Sony uygulaması.",
     "en": "Official Sony app for updating PlayStation 5 DualSense controller firmware from a PC and customising DualSense Edge profiles."
    },
-   "website": "https://controller.dl.playstation.net/controller/lang/tr/fw/",
+   "website": "https://controller.dl.playstation.net/controller/lang/en/2100004.html",
    "presets": [
     "gamer"
    ],
@@ -1436,36 +1428,6 @@
    "alt": {
     "linux": "mission_center"
    }
-  },
-  {
-   "id": "open_hardware_monitor",
-   "name": "Open Hardware Monitor",
-   "category": "hardware_test",
-   "desc": {
-    "tr": "İşlemci, ekran kartı ve fan hızlarını anlık izleyen açık kaynak monitör.",
-    "en": "Open-source monitor for live CPU, GPU and fan readings."
-   },
-   "long": {
-    "tr": "CPU, GPU, RAM ve anakart sensörlerindeki voltaj, sıcaklık ve fan dönüş hızlarını (RPM) tek tabloda listeleyen popüler açık kaynaklı monitör.",
-    "en": "Popular open-source monitor that lists voltages, temperatures and fan speeds (RPM) from CPU, GPU, RAM and motherboard sensors in one table."
-   },
-   "website": "https://openhardwaremonitor.org/",
-   "presets": [
-    "gamer",
-    "hardware"
-   ],
-   "recommended": true,
-   "win": [
-    {
-     "winget": "LibreHardwareMonitor.LibreHardwareMonitor"
-    },
-    {
-     "winget": "LibreHardwareMonitor.LibreHardwareMonitor"
-    },
-    {
-     "url": "https://openhardwaremonitor.org/files/openhardwaremonitor-v0.9.6.zip"
-    }
-   ]
   },
   {
    "id": "libre_hardware_monitor",
@@ -1894,11 +1856,6 @@
    "win": [
     {
      "winget": "TheBrowserCompany.Arc"
-    }
-   ],
-   "mac": [
-    {
-     "cask": "arc"
     }
    ]
   },
@@ -2333,7 +2290,7 @@
     "tr": "Wargaming oyunlarını (World of Tanks, World of Warships) indirip güncelleyen resmi uygulama.",
     "en": "The official app that downloads and updates Wargaming games (World of Tanks, World of Warships)."
    },
-   "website": "https://wargaming.net/gamecenter/",
+   "website": "https://wargaming.net/en/games",
    "presets": [
     "gamer"
    ],
@@ -2393,11 +2350,8 @@
     "gamer"
    ],
    "recommended": true,
-   "win": [
-    {
-     "url": "https://ds4-windows.com/download/ryochan7-ds4windows/?wpdmdl=1927"
-    }
-   ]
+   "win": [],
+   "web_only": true
   },
   {
    "id": "vigem_bus",
@@ -2411,7 +2365,7 @@
     "tr": "Farklı oyun kontrolcüleri ve cihazları taklit eden sanal USB sürücüsü. DS4Windows, x360ce ve diğer emülasyon yazılımlarının temelini oluşturur.",
     "en": "Virtual USB gamepad driver that emulates different controllers and devices. Foundation for DS4Windows, x360ce and other controller emulation software."
    },
-   "website": "https://github.com/nefarius/ViGEm",
+   "website": "https://github.com/nefarius/ViGEmBus",
    "presets": [
     "gamer",
     "dev"
@@ -2561,11 +2515,6 @@
      "winget": "qBittorrent.qBittorrent"
     }
    ],
-   "mac": [
-    {
-     "cask": "qbittorrent"
-    }
-   ],
    "linux": {
     "flatpak": "org.qbittorrent.qBittorrent",
     "apt": "qbittorrent",
@@ -2630,7 +2579,7 @@
    ],
    "mac": [
     {
-     "cask": "mkvtoolnix"
+     "cask": "mkvtoolnix-app"
     }
    ],
    "linux": {
@@ -3051,7 +3000,7 @@
     "tr": "DXVA, CUDA, QuickSync donanım hızlandırması, dahili ses ve video filtreleri, altyazı senkronizasyonu ve 3D/360 VR desteğiyle gelişmiş medya oynatıcısı.",
     "en": "Advanced media player with DXVA, NVIDIA and QuickSync hardware acceleration, built-in audio and video filters, subtitle sync and 3D/360 VR support."
    },
-   "website": "https://potplayer.daum.net/",
+   "website": "https://potplayer.tv/",
    "presets": [
     "essential",
     "gamer"
@@ -3670,14 +3619,11 @@
     "tr": "USB belleklerde ve harici disklerde kurulum yapmadan doğrudan çalıştırılabilen taşınabilir VeraCrypt sürümü. Şifreli konteyner dosyalarını anında sanal disk olarak bağlar.",
     "en": "Portable VeraCrypt that runs directly from USB drives and external disks with no installation. Mounts encrypted container files as virtual disks instantly."
    },
-   "website": "https://www.veracrypt.fr/",
+   "website": "https://veracrypt.io/en/Downloads.html",
    "presets": [],
    "recommended": true,
-   "win": [
-    {
-     "winget": "IDRIX.VeraCrypt"
-    }
-   ]
+   "win": [],
+   "web_only": true
   },
   {
    "id": "sandisk_secureaccess",
@@ -3691,7 +3637,7 @@
     "tr": "SanDisk USB flash belleklerinizde parola korumalı şifreli kasa (Vault) oluşturur. Dosyalarınızı yetkisiz erişimlere ve çalınma riskine karşı güvenle saklar.",
     "en": "Creates a password-protected encrypted vault on SanDisk USB flash drives, keeping your files safe from unauthorised access and theft."
    },
-   "website": "https://www.westerndigital.com/support/software/sandisk-privateaccess",
+   "website": "https://www.sandisk.com/support",
    "presets": [],
    "recommended": false,
    "win": [
@@ -3861,9 +3807,6 @@
    "win": [
     {
      "winget": "AgileBits.1Password"
-    },
-    {
-     "winget": "9WZDNCRDK0GG"
     }
    ],
    "mac": [
@@ -3893,9 +3836,6 @@
    "win": [
     {
      "winget": "Bitwarden.Bitwarden"
-    },
-    {
-     "winget": "9PJF54Q099N8"
     }
    ],
    "mac": [
@@ -3944,15 +3884,8 @@
     "dev"
    ],
    "recommended": false,
-   "win": [
-    {
-     "winget": "DevinCook.Flowgorithm"
-    },
-    {
-     "url": "http://flowgorithm.org/download/files/Flowgorithm-Setup.zip",
-     "portable": true
-    }
-   ]
+   "win": [],
+   "web_only": true
   },
   {
    "id": "wincdemu_portable",
@@ -4386,11 +4319,7 @@
    "website": "https://driverpack.io/",
    "presets": [],
    "recommended": false,
-   "win": [
-    {
-     "url": "https://driverpack.io/"
-    }
-   ],
+   "win": [],
    "web_only": true
   },
   {
@@ -4498,11 +4427,7 @@
    "website": "https://www.mcafee.com/",
    "presets": [],
    "recommended": false,
-   "win": [
-    {
-     "url": "https://www.mcafee.com/"
-    }
-   ],
+   "win": [],
    "web_only": true
   },
   {
@@ -4893,6 +4818,106 @@
    "recommended": false
   },
   {
+   "id": "occt",
+   "name": "OCCT (Kararlılık Testi)",
+   "category": "hardware_test",
+   "desc": {
+    "tr": "İşlemci, ekran kartı, bellek ve güç kaynağı için kararlılık testi.",
+    "en": "Stability test for the CPU, graphics card, memory and power supply."
+   },
+   "long": {
+    "tr": "Bileşenleri tam yükte çalıştırırken hataları yakalar; sıcaklık, voltaj ve fan hızlarını grafik olarak gösterir. Kişisel kullanım için ücretsizdir.",
+    "en": "Runs components at full load, catches errors, and charts temperatures, voltages and fan speeds. Free for personal use."
+   },
+   "website": "https://www.ocbase.com/",
+   "presets": [
+    "hardware"
+   ],
+   "recommended": false,
+   "win": [
+    {
+     "winget": "OCBase.OCCT.Personal"
+    }
+   ]
+  },
+  {
+   "id": "prime95",
+   "name": "Prime95 (İşlemci ve RAM Stres)",
+   "category": "hardware_test",
+   "desc": {
+    "tr": "İşlemci ve belleği tam yükte zorlayan kararlılık testi.",
+    "en": "Stability test that puts the CPU and memory under full load."
+   },
+   "long": {
+    "tr": "Hesap hatalarını yakaladığı için hız aşırtma ve bellek ayarlarının kararlılığını sınamada kullanılır. İşlemciyi çok ısıtır; test sırasında sıcaklıkları izleyin.",
+    "en": "Catches calculation errors, so it is used to check overclocks and memory settings. It makes the CPU very hot; watch temperatures while it runs."
+   },
+   "website": "https://www.mersenne.org/download/",
+   "presets": [
+    "hardware"
+   ],
+   "recommended": false,
+   "win": [
+    {
+     "winget": "mersenne.prime95"
+    }
+   ]
+  },
+  {
+   "id": "memtest86plus",
+   "name": "Memtest86+ (RAM Testi)",
+   "category": "hardware_test",
+   "desc": {
+    "tr": "Bilgisayarı USB bellekten başlatıp RAM hatalarını arayan test.",
+    "en": "Boots from a USB stick and looks for faults in the RAM."
+   },
+   "long": {
+    "tr": "Windows dışında çalıştığı için belleğin tamamına yakınını sınar. Kurulmaz: resmi sayfadan indirilip USB belleğe yazılır.",
+    "en": "Runs outside Windows, so it can test nearly all of the memory. It is not installed: download it from the official page and write it to a USB stick."
+   },
+   "website": "https://www.memtest.org/",
+   "presets": [],
+   "recommended": false,
+   "win": [],
+   "web_only": true
+  },
+  {
+   "id": "ycruncher",
+   "name": "y-cruncher",
+   "category": "hardware_test",
+   "desc": {
+    "tr": "Pi hesaplayarak işlemci ve belleği ölçen ve zorlayan araç.",
+    "en": "Measures and stresses the CPU and memory by computing Pi."
+   },
+   "long": {
+    "tr": "Çok çekirdekli performans karşılaştırması ve kararlılık testi sunar. Kurulum gerektirmez; resmi sayfadan arşiv olarak indirilir.",
+    "en": "Offers multi-core benchmarks and a stability test. No setup: download the archive from the official page."
+   },
+   "website": "https://www.numberworld.org/y-cruncher/",
+   "presets": [],
+   "recommended": false,
+   "win": [],
+   "web_only": true
+  },
+  {
+   "id": "3dmark",
+   "name": "3DMark",
+   "category": "hardware_test",
+   "desc": {
+    "tr": "Ekran kartı ve oyun performansını puanlayan ölçüm aracı.",
+    "en": "Benchmark that scores graphics and gaming performance."
+   },
+   "long": {
+    "tr": "Sonucunuzu aynı donanıma sahip bilgisayarlarla karşılaştırır. Steam üzerinden veya resmi siteden edinilir.",
+    "en": "Compares your result with computers that have the same hardware. Available through Steam or the official site."
+   },
+   "website": "https://benchmarks.ul.com/3dmark",
+   "presets": [],
+   "recommended": false,
+   "win": [],
+   "web_only": true
+  },
+  {
    "id": "gnome_tweaks",
    "category": "utilities",
    "name": "GNOME Tweaks",
@@ -5126,11 +5151,6 @@
      "github": "LibreCAD/LibreCAD"
     }
    ],
-   "mac": [
-    {
-     "cask": "librecad"
-    }
-   ],
    "linux": {
     "flatpak": "org.librecad.librecad"
    },
@@ -5186,7 +5206,7 @@
    ],
    "mac": [
     {
-     "cask": "openscad"
+     "cask": "openscad@snapshot"
     }
    ],
    "linux": {
@@ -5237,7 +5257,7 @@
     "tr": "Gelişmiş kalibrasyon araçlarına sahip açık kaynak dilimleyici.",
     "en": "Open-source slicer with advanced calibration tools."
    },
-   "website": "https://github.com/SoftFever/OrcaSlicer",
+   "website": "https://github.com/OrcaSlicer/OrcaSlicer",
    "presets": [],
    "recommended": false,
    "win": [
@@ -5255,7 +5275,7 @@
     }
    ],
    "linux": {
-    "flatpak": "io.github.softfever.OrcaSlicer"
+    "flatpak": "com.orcaslicer.OrcaSlicer"
    },
    "long": {
     "tr": "Gelişmiş kalibrasyon araçlarına sahip açık kaynak dilimleyici.",
@@ -5312,11 +5332,6 @@
     {
      "github": "deskflow/deskflow",
      "asset": "deskflow-.*-win-x64\\.msi$"
-    }
-   ],
-   "mac": [
-    {
-     "cask": "deskflow"
     }
    ],
    "linux": {
@@ -5472,11 +5487,6 @@
      "github": "flameshot-org/flameshot"
     }
    ],
-   "mac": [
-    {
-     "cask": "flameshot"
-    }
-   ],
    "linux": {
     "flatpak": "org.flameshot.Flameshot",
     "apt": "flameshot"
@@ -5503,11 +5513,6 @@
     },
     {
      "github": "hluk/CopyQ"
-    }
-   ],
-   "mac": [
-    {
-     "cask": "copyq"
     }
    ],
    "linux": {
@@ -5915,7 +5920,7 @@
     "tr": "Seçtiğiniz aralık ve kısayol tuşuyla fare tıklamalarını otomatik tekrarlar.",
     "en": "Repeats mouse clicks automatically at the interval and hotkey you choose."
    },
-   "website": "https://blur009.vercel.app/projects/blur-autoclicker/",
+   "website": "https://github.com/Blur009/Blur-AutoClicker",
    "presets": [],
    "recommended": false,
    "win": [
@@ -5990,7 +5995,7 @@
   {
    "id": "cinebench_r23",
    "name": "Cinebench R23",
-   "category": "utilities",
+   "category": "hardware_test",
    "desc": {
     "tr": "3B bir sahneyi işleyerek performansı ölçen işlemci kıyaslama aracı.",
     "en": "CPU benchmark that renders a 3D scene to measure performance."
@@ -6000,7 +6005,9 @@
     "en": "Reports single-core and multi-core scores so you can compare processors and test cooling stability."
    },
    "website": "https://www.maxon.net/en/cinebench",
-   "presets": [],
+   "presets": [
+    "hardware"
+   ],
    "recommended": false,
    "win": [
     {
@@ -7404,7 +7411,7 @@
    "recommended": false,
    "win": [
     {
-     "winget": "SST.opencode"
+     "winget": "Anomaly.OpenCode"
     }
    ]
   },

@@ -29,7 +29,9 @@ RELEASES_PAGE = f"https://github.com/{REPO}/releases/latest"
 # Download names carry the version. Each release also has the same files under the older, unversioned names:
 # 3.2.6 and 3.2.7 look for exactly those when they update themselves.
 ASSETS = {WINDOWS: "KeyStone-{v}-windows-x64.exe", MACOS: "KeyStone-{v}-macos-arm64.zip", LINUX: "keystone-{v}-linux-x64"}
-OLD_SUFFIX = ".keystone-old"
+OLD_SUFFIX = ".keystone-replaced"
+# Until 3.2.9 the replaced build was called "<name>.keystone-old", like the originals a restore keeps for the user.
+OLDER_NAME = re.compile(r"^keystone-?[\d.]*(-(windows|linux)-x64)?(\.exe)?\.keystone-old$", re.I)
 UA = "KeyStone-updater"
 
 
@@ -166,7 +168,7 @@ def cleanup_old() -> None:
     exe = exe_path()
     if exe is None:
         return
-    for f in exe.parent.glob("*" + OLD_SUFFIX):
+    for f in [*exe.parent.glob("*" + OLD_SUFFIX), *(p for p in exe.parent.glob("*.keystone-old") if OLDER_NAME.match(p.name))]:
         try:
             f.unlink()
         except OSError:

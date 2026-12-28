@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 
@@ -14,6 +15,22 @@ from ..base import ANY, FAMILY, SAME, Ctx, Item, copy_file, restore_file
 
 def _home() -> Path:
     return Path(os.path.expanduser("~"))
+
+
+# Runtimes and parts of Windows that winget lists next to real apps. Installers bring them along when they need them.
+RUNTIME = re.compile(r"Microsoft\.(AppInstaller|DotNet|Edge|GameInput|UI\.Xaml|VCLibs|VCRedist|WindowsAppRuntime)", re.I)
+
+
+def extra_plan(data: dict, mgrs: dict) -> list[dict]:
+    """What becomes of the backed-up apps the catalogue does not know: ``install`` with the same package manager, or
+    ``skip`` when this system does not have it. ``part`` marks runtimes, which are only installed when asked for."""
+    if "extra" in data:
+        return [{"pm": e["pm"], "id": e["id"], "kind": e.get("kind", ""), "action": "install" if e["pm"] in mgrs else "skip",
+                 "part": bool(RUNTIME.match(e["id"]))} for e in data["extra"]]
+    # Made before 3.3: winget's ids were kept in lower case, which it does not accept, so they can only be named.
+    known = {s["winget"].lower() for p in catalog.load() for s in p.get("win", []) if "winget" in s}
+    return [{"pm": "winget", "id": i, "kind": "", "action": "skip", "part": bool(RUNTIME.match(i))}
+            for i in (data.get("managers") or {}).get("winget", []) if i not in known]
 
 
 class Apps(Item):
@@ -38,14 +55,26 @@ class Apps(Item):
             installed[name] = sorted(m.installed())
         found = [p["id"] for p in catalog.view(ctx.info, mgrs, {k: set(v) for k, v in installed.items()})
                  if p["status"] == "installed"]
-        (ctx.dir / "packages.json").write_text(json.dumps({"catalog": found, "managers": installed},
+        known = catalog.known_keys(ctx.info, mgrs)
+        extra = [{"pm": s.pm, "id": s.id, "kind": s.kind} for n, m in mgrs.items()
+                 for s in m.user_apps(set(installed[n])) if (n, m.key(s)) not in known]
+        (ctx.dir / "packages.json").write_text(json.dumps({"catalog": found, "managers": installed, "extra": extra},
                                                           ensure_ascii=False, indent=1), encoding="utf-8")
         ctx.log(ctx.t(f"Katalogdan {found.__len__()} uygulama bulundu", f"{len(found)} catalogue apps found"))
-        return {"catalog": len(found), "raw": {k: len(v) for k, v in installed.items()}}
+        if extra:
+            ctx.log(ctx.t(f"Katalog dışında {len(extra)} uygulama daha kaydedildi", f"{len(extra)} more apps outside the catalogue recorded"))
+        return {"catalog": len(found), "extra": len(extra), "raw": {k: len(v) for k, v in installed.items()}}
 
     def restore(self, ctx: Ctx, meta: dict) -> dict:
         data = json.loads((ctx.dir / "packages.json").read_text(encoding="utf-8"))
-        plan = catalog.map_for_restore(data.get("catalog", []), ctx.info, managers_for(ctx.info))
+        mgrs = managers_for(ctx.info)
+        plan = catalog.map_for_restore(data.get("catalog", []), ctx.info, mgrs)
+        extra = extra_plan(data, mgrs)
+        ctx.options.setdefault("followups", {})["install_extra"] = [
+            {k: r[k] for k in ("pm", "id", "kind")} for r in extra if r["action"] == "install"]
+        for r in extra:
+            if r["action"] == "skip":
+                ctx.log(ctx.t(f"↷ {r['id']} ({r['pm']}): burada otomatik kurulamıyor", f"↷ {r['id']} ({r['pm']}): cannot be installed here automatically"))
         ctx.options.setdefault("followups", {})["install"] = [p["to"] for p in plan if p["action"] != "skip"]
         return {"plan": plan}
 

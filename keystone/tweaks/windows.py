@@ -190,16 +190,16 @@ def _photos_legacy_installed(b) -> bool:
 
 
 _appx_lock = threading.Lock()
-_appx_seen: tuple[float, set[str]] = (0.0, set())
+_appx_seen: tuple[float, set[str] | None] = (0.0, set())
 
 
-def _appx_names(b: Backends) -> set[str]:
-    """Installed Store packages. Cached briefly: every Appx tweak asks when the page loads."""
+def _appx_names(b: Backends) -> set[str] | None:
+    """Installed Store packages, None when Windows does not say. Cached briefly: every Appx tweak asks when the page loads."""
     global _appx_seen
     with _appx_lock:
         if time.monotonic() - _appx_seen[0] > 5:
             r = b.run(ps("Get-AppxPackage | ForEach-Object { $_.Name }"), timeout=60)
-            _appx_seen = (time.monotonic(), {x.strip() for x in r.out.splitlines() if x.strip()})
+            _appx_seen = (time.monotonic(), {x.strip() for x in r.out.splitlines() if x.strip()} if r.ok else None)
         return _appx_seen[1]
 
 
@@ -229,7 +229,8 @@ class Appx(Op):
             _ok(r, "winget")
 
     def check(self, b):
-        return not set(self.names) & _appx_names(b)
+        have = _appx_names(b)
+        return None if have is None else not set(self.names) & have
 
 
 def _onedrive_gone(_b) -> bool:

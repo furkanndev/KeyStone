@@ -240,7 +240,9 @@ class Browsers(Item):
                 base = _expand(d)
                 if not base.is_dir():
                     continue
-                target = base / p["profile"] / "Bookmarks" if p["browser"] != "opera" else base / "Bookmarks"
+                # Older Opera versions keep the only profile in the folder itself
+                flat = p["browser"].startswith("opera") and not (base / p["profile"]).is_dir()
+                target = (base if flat else base / p["profile"]) / "Bookmarks"
                 if target.exists() and count_chromium(target) > 0:
                     continue
                 if target.parent.is_dir():

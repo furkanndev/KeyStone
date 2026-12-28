@@ -8,7 +8,7 @@ from pathlib import Path
 
 from ...core import proc
 from ...core.system import LINUX, MACOS, WINDOWS, SystemInfo
-from ..base import ANY, SAME, Ctx, Item, copy_file, restore_file
+from ..base import ANY, SAME, Ctx, Item, copy_file, log_restored, restore_file
 
 
 def _home() -> Path:
@@ -93,7 +93,7 @@ class TreeItem(Item):
             base = ctx.dir / key / (p.name if key in self.expand else "")
             n = skipped = 0
             for f in p.rglob("*"):
-                if f.is_symlink() or not f.is_file() or self._skip(f):
+                if f.is_symlink() or not f.is_file() or self._skip(f.relative_to(p)):
                     continue
                 ctx.token.check()
                 try:
@@ -109,7 +109,7 @@ class TreeItem(Item):
 
     def restore(self, ctx: Ctx, meta: dict) -> dict:
         targets = self.locations(ctx.info)
-        restored = 0
+        restored = failed = 0
         for key, m in meta.get("keys", {}).items():
             ctx.token.check()
             dst = targets.get(key)
@@ -117,18 +117,17 @@ class TreeItem(Item):
             if dst is None or not src.exists():
                 ctx.log(ctx.t(f"{key}: bu sistemde karşılığı yok", f"{key}: no equivalent on this system"))
                 continue
-            if m.get("file"):
-                restored += bool(restore_file(src / m["file"], dst))
-                continue
-            for f in src.rglob("*"):
-                if not f.is_file():
-                    continue
-                d = dst / f.relative_to(src)
-                if d.exists() and d.stat().st_size == f.stat().st_size:
-                    continue
-                restored += bool(restore_file(f, d))
-        ctx.log(ctx.t(f"{restored} dosya geri yüklendi", f"{restored} files restored"))
-        return {"restored": restored}
+            pairs = [(src / m["file"], dst)] if m.get("file") else [(f, dst / f.relative_to(src)) for f in src.rglob("*") if f.is_file()]
+            for f, d in pairs:
+                ctx.token.check()
+                try:
+                    restored += bool(restore_file(f, d))
+                except OSError:             # in use or read-only: the others still go back
+                    failed += 1
+        log_restored(ctx, restored, failed)
+        if failed and not restored:
+            raise RuntimeError(ctx.t(f"{failed} dosya yazılamadı", f"{failed} files could not be written"))
+        return {"restored": restored, "failed": failed}
 
     def meta(self, info):
         return {**super().meta(info), "heavy": self.heavy}

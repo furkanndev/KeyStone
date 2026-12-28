@@ -16,7 +16,7 @@ KeyStone gets a freshly installed computer ready from a single screen:
 | **Bold** | **Apple** |
 | ![Bold](docs/screenshots/bold.png) | ![Apple](docs/screenshots/apple.png) |
 
-All four styles are built in and can be switched under **Settings → Style**. Each has light and dark themes, and the accent colour can be changed separately. The interface is available in English and Turkish.
+Seven styles are built in (Calm, Console, Bold, Apple, Stone, Flow and Stage) and can be switched under **Settings → Style**. Each has light and dark themes, and the accent colour can be changed separately. The interface is available in English and Turkish.
 
 ## Features
 
@@ -26,19 +26,21 @@ On startup KeyStone detects the operating system, package managers and privilege
 
 ![Welcome screen](docs/screenshots/welcome.png)
 
-### Apps: a catalogue of 167 packages
+### Apps: a catalogue of 369 packages
 
 | System | Package manager | In catalogue |
 |---|---|---|
-| Windows 10/11 | winget (direct download as a fallback) | 154 |
-| macOS | Homebrew (cask + formula) | 84 |
-| Linux | apt / dnf / pacman / zypper + Flatpak + Snap | 62 |
+| Windows 10/11 | winget (direct download as a fallback) | 336, plus 19 that open the maker's page |
+| macOS | Homebrew (cask + formula) | 97 |
+| Linux | apt / dnf / pacman / zypper + Flatpak + Snap | 79 |
 
 - **Real app icons:** so you can tell the right program from one with a similar name. Icons are bundled, so they also work offline.
 - **Distro detection:** Ubuntu, Mint, Fedora, Arch, EndeavourOS, openSUSE and others are recognised through `/etc/os-release`.
 - **One password prompt (Linux):** repository refresh and install run as one privileged command, so pkexec asks once.
 - **Linux source preference:** when an app is in both the distro repository and Flathub, a setting decides which one is used.
 - **Presets:** Essentials, Developer, Gaming, AI, Hardware, Database.
+- **Checked downloads (Windows):** files fetched directly, without winget, must come over HTTPS and arrive whole. Before one is run its digital signature is checked: a file altered after signing is deleted, a missing or unknown signature is noted in the log.
+- **Picks up where it stopped:** if the computer restarts in the middle of an install, KeyStone offers to go on with the remaining apps the next time it opens.
 - **Install script:** export your selection as a PowerShell or sh script.
 - **Updates:** the *Updates* filter lists installed apps with a newer version (old → new) and updates one or all of them. The check runs in the background and nothing is updated until you click. Apps outside the catalogue are listed too; on Linux, system packages are not. If a check fails, KeyStone says so instead of showing "up to date".
 - **Uninstall:** from the *Installed* filter or an app's details. The packages that will be removed are named before you confirm.
@@ -48,12 +50,15 @@ On startup KeyStone detects the operating system, package managers and privilege
 
 ![System tweaks](docs/screenshots/tweaks.png)
 
-- **Windows (32):** classic context menu, taskbar "End task", file extensions, telemetry, location services, long paths, hibernation and more.
+- **Windows (95):** classic context menu, taskbar "End task", file extensions, telemetry, location services, long paths, hibernation and more.
 - **Remove bloatware (Windows):** OneDrive, Copilot, Teams, the new Outlook, Clipchamp and other pre-installed apps. Recall, Widgets and suggested apps are turned off by policy. Store apps can be reinstalled by switching the tweak off, except Microsoft News and Solitaire.
-- **macOS (15):** Finder extensions and path bar, no .DS_Store on network or USB drives, Dock delay, fast key repeat, screenshot folder and more.
+- **macOS (16):** Finder extensions and path bar, no .DS_Store on network or USB drives, Dock delay, fast key repeat, screenshot folder and more.
 - **Linux (14):** GNOME dark theme, minimise/maximise buttons, battery percentage, swappiness, weekly SSD TRIM, Flathub, ufw and more.
 
 Each tweak reads the live state, so the switch shows what is actually set on the system.
+
+- **Your own values come back:** before changing a registry, `defaults` or `gsettings` value, KeyStone remembers what was there, and switching the tweak off restores it. Tweaks that run commands or remove apps, the display-off timers, and tweaks switched on with an older version go back to the system default instead.
+- **Restore point (Windows):** when KeyStone runs as administrator, it asks Windows for a restore point before tweaks marked as risky. This can be switched off in *Settings*. Windows makes at most one a day and needs System Protection to be on; the log says what happened.
 
 ### Startup items (Windows)
 
@@ -68,16 +73,20 @@ An Autoruns-style tab that lists what starts with Windows:
 
 Drivers, codecs, shell extensions, Boot Execute, LSA / Winsock / print providers, WMI, Office and Internet Explorer add-ins, and Store-app start-up tasks are not covered.
 
+### Operating systems
+
+Links to the official download pages of Windows, macOS, Linux distributions and ChromeOS Flex, and to tools that write them to a USB stick. **Verify hash** calculates the hash of a downloaded file and compares it with the one the maker publishes, or with a second file.
+
 ### Back up and move
 
 ![Back up and move](docs/screenshots/backup.png)
 
 | Item | Description | Restores on |
 |---|---|---|
-| Installed apps | Reinstalled with their equivalents on the other system | Any OS |
+| Installed apps | Reinstalled with their equivalents on the other system. Apps outside the catalogue (winget, Homebrew casks, Flatpak, Snap) are reinstalled where the same package manager exists (you choose which; runtimes start unticked) and listed by name where it does not; apt, dnf, pacman and zypper packages outside the catalogue are not | Any OS |
 | All app settings | Settings files of every app found (AppData, Application Support, `~/.config`, dot folders) and, on Windows, its registry settings. Apps can be picked one by one; caches, program files, Microsoft Store apps and browser profiles are left out | Same OS |
 | Browser bookmarks | Chrome, Edge, Brave, Vivaldi, Opera, Arc, Firefox, plus one HTML file any browser can import | Any OS |
-| Wi-Fi networks | Network name, security type and password (netsh / nmcli / networksetup) | Any OS |
+| Wi-Fi networks | Network name, security type and password (netsh / nmcli / networksetup). On Windows some passwords can only be read as administrator; the log names the ones that are missing | Any OS |
 | Device drivers | Third-party drivers, exported with DISM and reinstalled with pnputil (needs admin; not selected by default) | Windows only |
 | Code editors | VS Code, Cursor, VSCodium, Windsurf settings and extensions | Any OS |
 | Git and SSH | `.gitconfig`, `~/.ssh` (file permissions preserved) | Any OS |
@@ -95,6 +104,8 @@ Drivers, codecs, shell extensions, Boot Execute, LSA / Winsock / print providers
 - **File format:** a backup is a single `.ksbak` file (zip + manifest). With a password it is encrypted with AES-256-GCM, using a key derived from the password with scrypt. A wrong password or a corrupted or truncated file is always detected.
 - **Existing files are kept:** restore never overwrites a file. The old version is saved as `*.keystone-old`.
 - **Sign-ins are not carried over:** passwords and sessions that Windows encrypts for your account cannot be opened after a format, so some apps will ask you to sign in again.
+- **Not on the disk you format:** KeyStone warns when the target folder is on the system disk, because a format would erase the backup too.
+- **Automatic backup:** daily, weekly or monthly while KeyStone is open, into an `auto` folder. Nobody is there to type a password, so these are not encrypted and only hold items without secrets: the app list, tweaks, bookmarks, fonts, Windows settings, taskbar, power plan, wallpaper, startup programs and the hosts file. They do not replace a full backup before a format.
 - **Preview first:** before restoring, you see what will be restored and which app maps to what, for example IINA for PotPlayer or Keka for WinRAR.
 
 ### Profiles
@@ -106,13 +117,20 @@ Each profile keeps its own selection of apps, tweaks and backup items. App ids a
 
 ![Settings](docs/screenshots/settings.png)
 
+### Troubleshooting
+
+Every job writes a log on your computer (**Settings → Troubleshooting**). *Save report* collects system details and the latest logs in one text file for a bug report, with your user and computer names taken out. Nothing is sent anywhere.
+
 ## Installation
 
 Download the file for your system from the [Releases](../../releases) page:
 
 - **Windows:** `KeyStone-<version>-windows-x64.exe`. Requires *App Installer* (winget) from the Microsoft Store.
+  The file is not signed yet, so SmartScreen may warn about it.
 - **macOS:** `KeyStone-<version>-macos-arm64.zip` (Apple silicon). Install Homebrew first from <https://brew.sh> if you do not have it. The app is unsigned, so right-click it in Finder and choose **Open** the first time.
 - **Linux:** `keystone-<version>-linux-x64`. Make it executable with `chmod +x` and run it. The native window needs WebKitGTK (`gir1.2-webkit2-4.1`); without it, KeyStone opens in your browser instead.
+
+Since 3.3.0 each release also has a `SHA256SUMS.txt` to check the download against.
 
 ### Run from source
 
@@ -155,6 +173,7 @@ keystone/
   updates.py   which installed apps have a newer version
   setup_plan.py  compares a profile with this computer
   jobs.py      job queue + live event stream
+  records.py   job logs on disk, unfinished installs
   app.py       pywebview window (WebView2 / WKWebView / WebKitGTK)
   server.py    browser mode (127.0.0.1 only, Host check, token required)
 ```
@@ -169,13 +188,16 @@ python -m pip install -e ".[dev]"
 python -m pytest            # tests never touch a real package manager
 python tools/build.py       # single-file build for this OS
 python tools/fetch_icons.py # refresh bundled app icons after catalogue changes
+python tools/check_catalog.py # find packages and links that are gone (goes online)
 ```
 
 When a `v*` tag is pushed, GitHub Actions:
 
 1. runs the tests on Windows, macOS and Ubuntu,
 2. produces three builds (Windows x64, macOS arm64, Linux x64),
-3. attaches them to a GitHub release.
+3. attaches them to a GitHub release, with their SHA-256 checksums.
+
+The Windows build is signed when the repository has the secrets `WINDOWS_CERT_PFX` (a base64-encoded .pfx) and `WINDOWS_CERT_PASSWORD`; without them that step is skipped.
 
 ## License
 

@@ -8,12 +8,14 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import threading
 import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from .catalog import RENAMED
 from .core.paths import config_dir, default_backup_dir
 
 FILE = "keystone.json"
@@ -26,8 +28,12 @@ DEFAULT_SETTINGS = {"style": "calm", "theme": "system", "lang": "tr", "prefer": 
                     "vt_enabled": False, "vt_api_key": "",
                     # Self-update: look for new releases at start-up; optionally install them without asking.
                     "auto_update": True, "auto_update_install": False, "update_last_check": 0,
+                    # Windows restore point before risky tweaks.
+                    "restore_point": True,
                     # Backups: extra folders to include, and how many timestamped archives to keep (0 = all).
-                    "backup_extra_paths": [], "backup_keep": 0}
+                    "backup_extra_paths": [], "backup_keep": 0,
+                    # Automatic backup every so many days while KeyStone is open (0 = off), and when the last one succeeded.
+                    "backup_every": 0, "backup_auto_last": 0}
 SECRET_SETTINGS = {"vt_api_key": "vt_key_set"}      # secret setting -> the flag the interface sees instead
 
 
@@ -54,7 +60,12 @@ class Store:
         with self._lock:
             try:
                 self.data = json.loads(self.path.read_text(encoding="utf-8"))
+                if not isinstance(self.data, dict) or not isinstance(self.data.get("settings", {}), dict):
+                    raise ValueError("not a settings file")
+            except FileNotFoundError:
+                self.data = {}
             except (OSError, ValueError):
+                self._keep_damaged()
                 self.data = {}
             self.data.setdefault("settings", {})
             for k, v in DEFAULT_SETTINGS.items():
@@ -67,6 +78,13 @@ class Store:
             if self.data.get("active") not in {p["id"] for p in profs}:
                 self.data["active"] = profs[0]["id"]
             self.save()
+
+    def _keep_damaged(self) -> None:
+        """Set an unreadable file aside before a fresh one replaces it: profiles in it may still be saved by hand."""
+        try:
+            shutil.copy2(self.path, self.path.with_name(f"{self.path.stem}.damaged-{datetime.now():%Y%m%d-%H%M%S}.json"))
+        except OSError:
+            pass
 
     def save(self) -> None:
         with self._lock:
@@ -83,7 +101,7 @@ class Store:
                 if nb not in backup:
                     backup.append(nb)
         return _profile(str(p.get("name") or "Profil").strip()[:60], id=p.get("id"), created=p.get("created", _now()),
-                        apps=[str(x) for x in p.get("apps", [])], tweaks=[str(x) for x in p.get("tweaks", [])],
+                        apps=list(dict.fromkeys(RENAMED.get(str(x), str(x)) for x in p.get("apps", []))), tweaks=[str(x) for x in p.get("tweaks", [])],
                         backup=backup, backup_dir=str(p.get("backup_dir", "")),
                         custom_apps=[dict(x) for x in p.get("custom_apps", []) if isinstance(x, dict)])
 
@@ -122,7 +140,7 @@ class Store:
                         v = str(v or "").strip()
                     elif isinstance(DEFAULT_SETTINGS[k], bool):
                         v = bool(v)
-                    elif k in ("update_last_check", "backup_keep"):
+                    elif k in ("update_last_check", "backup_keep", "backup_every", "backup_auto_last"):
                         v = max(0, int(v or 0))
                     elif k == "backup_extra_paths":
                         v = [str(x) for x in (v or []) if str(x).strip()][:50]

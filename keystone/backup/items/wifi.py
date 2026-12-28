@@ -40,9 +40,11 @@ def parse_windows_xml(text: str) -> dict | None:
     ssid = root.findtext(".//w:SSIDConfig/w:SSID/w:name", namespaces=NS) or root.findtext("w:name", namespaces=NS)
     if not ssid:
         return None
-    return {"ssid": ssid,
+    # Without administrator rights Windows exports the key encrypted; that text is not the password.
+    locked = (root.findtext(".//w:protected", namespaces=NS) or "false").strip().lower() == "true"
+    return {"ssid": ssid, **({"key_missing": True} if locked else {}),
             "auth": _norm_auth(root.findtext(".//w:authentication", namespaces=NS) or ""),
-            "key": root.findtext(".//w:keyMaterial", namespaces=NS) or "",
+            "key": "" if locked else root.findtext(".//w:keyMaterial", namespaces=NS) or "",
             "hidden": (root.findtext(".//w:nonBroadcast", namespaces=NS) or "false") == "true"}
 
 
@@ -189,7 +191,12 @@ class Wifi(Item):
         nets = fn(ctx)
         (ctx.dir / "networks.json").write_text(json.dumps(nets, ensure_ascii=False, indent=1), encoding="utf-8")
         ctx.log(ctx.t(f"{len(nets)} ağ kaydedildi", f"{len(nets)} networks saved"))
-        return {"count": len(nets)}
+        missing = [n["ssid"] for n in nets if n.get("key_missing")]
+        if missing:
+            ctx.log(ctx.t("⚠ Şu ağların parolası alınamadı: ", "⚠ No password could be read for: ") + ", ".join(missing)
+                    + (ctx.t(". KeyStone'u yönetici olarak açıp yeniden yedekleyin.", ". Run KeyStone as administrator and back up again.")
+                       if ctx.info.os == WINDOWS else ""))
+        return {"count": len(nets), "missing": len(missing)}
 
     def restore(self, ctx: Ctx, meta: dict) -> dict:
         nets = json.loads((ctx.dir / "networks.json").read_text(encoding="utf-8"))

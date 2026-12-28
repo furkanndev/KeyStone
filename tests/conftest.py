@@ -93,3 +93,9 @@ def no_real_programs(monkeypatch):
     """Nor may they depend on what is installed on the PC they run on."""
     from keystone.pkg import programs
     monkeypatch.setattr(programs, "_display_names", lambda: [])
+
+
+@pytest.fixture(autouse=True)
+def no_real_profile(monkeypatch, tmp_path):
+    """Nor on the profiles and settings of whoever runs them."""
+    monkeypatch.setenv("APPDATA", str(tmp_path / "no-appdata"))

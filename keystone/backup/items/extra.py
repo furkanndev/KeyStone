@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Callable
 
 from ...core.system import LINUX, MACOS, WINDOWS, SystemInfo
-from ..base import ANY, SAME, Ctx, Item, copy_file, restore_file
+from ..base import ANY, SAME, Ctx, Item, copy_file, log_restored, restore_file
 from .more import TreeItem, _config_root, _env, _home, _scan
 
 NOISE = (".log", ".tmp", ".lock", ".sock", ".dmp")
@@ -216,7 +216,7 @@ class CustomPaths(Item):
         return {"entries": entries, "count": sum(e["count"] for e in entries.values())}
 
     def restore(self, ctx: Ctx, meta: dict) -> dict:
-        restored = 0
+        restored = failed = 0
         for pid, e in meta.get("entries", {}).items():
             ctx.token.check()
             src = ctx.dir / pid
@@ -233,12 +233,12 @@ class CustomPaths(Item):
                 continue
             for f in src.rglob("*"):
                 if f.is_file():
-                    d = dst / f.relative_to(src)
-                    if d.exists() and d.stat().st_size == f.stat().st_size:
-                        continue
-                    restored += bool(restore_file(f, d))
-        ctx.log(ctx.t(f"{restored} dosya geri yüklendi", f"{restored} files restored"))
-        return {"restored": restored}
+                    try:
+                        restored += bool(restore_file(f, dst / f.relative_to(src)))
+                    except OSError:
+                        failed += 1
+        log_restored(ctx, restored, failed)
+        return {"restored": restored, "failed": failed}
 
     def meta(self, info):
         return {**super().meta(info), "heavy": True}
@@ -246,13 +246,15 @@ class CustomPaths(Item):
 
 # ----------------------------------------------------------------------------- housekeeping
 
-def prune_old_backups(folder: Path, keep: int, log: Callable[[str], None], lang: str = "tr") -> int:
-    """Delete KeyStone's own timestamped archives beyond the newest ``keep`` (0 = keep everything)."""
+def prune_old_backups(folder: Path, keep: int, log: Callable[[str], None], lang: str = "tr",
+                      host: str = "") -> int:
+    """Delete KeyStone's own timestamped archives beyond the newest ``keep`` (0 = keep everything). With ``host`` only
+    those of that computer: several may share one disk."""
     import re
     from ..archive import EXT
     if keep <= 0 or not folder.is_dir():
         return 0
-    pat = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{4}_.+" + re.escape(EXT) + r"$")
+    pat = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{4}_" + (re.escape(host) + r"(_\d+)?" if host else ".+") + re.escape(EXT) + r"$")
     files = sorted((f for f in folder.iterdir() if f.is_file() and pat.match(f.name)),
                    key=lambda f: f.stat().st_mtime, reverse=True)
     gone = 0

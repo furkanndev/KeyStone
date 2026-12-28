@@ -1,6 +1,7 @@
 """Common interface every package manager backend implements."""
 from __future__ import annotations
 
+import shlex
 from dataclasses import dataclass
 from typing import Callable
 
@@ -15,6 +16,7 @@ class Source:
     id: str              # manager-specific identifier, or URL
     kind: str = ""       # brew: "cask" | "formula"; snap: "classic"; url: "portable"; github: asset regex
     args: str = ""       # url/github: silent-install switches; when set, the download is run instead of kept
+    sha256: str = ""     # url: expected hash of the file, when the catalogue pins one
 
     def label(self) -> str:
         if self.pm == "brew":
@@ -85,6 +87,11 @@ class PackageManager:
         """True when ``src`` is something a person installs, not a library, so it may be listed without a catalogue entry."""
         return False
 
+    def user_apps(self, installed: set[str]) -> list[Source]:
+        """Of what ``installed()`` returned, the apps a person chose, as sources that can be installed again.
+        Empty for managers that cannot tell an app from a library."""
+        return []
+
     # -- actions ---------------------------------------------------------
     def prepare(self, on_line: LineFn, token: proc.CancelToken | None = None) -> None:
         """One-time setup before installs (refresh index, add remotes...)."""
@@ -106,6 +113,13 @@ class PackageManager:
         if code == 0:
             return True, ""
         return False, "auth" if self.needs_root and code in (126, 127) else f"exit {code}"
+
+    def install_each(self, sources: list[Source], on_line: LineFn, token: proc.CancelToken | None = None) -> tuple[bool, str]:
+        """Install one after the other, each on its own, with a single password prompt for all of them."""
+        cmd = proc.elevate(["sh", "-c", "; ".join(shlex.join(self.install_cmd([s])) for s in sources)])
+        on_line(f"$ {proc.join(cmd)}")
+        code = proc.stream(cmd, on_line, token, env=proc.elevated_env())
+        return code == 0, "" if code == 0 else "auth" if code in (126, 127) else f"exit {code}"
 
     def install(self, sources: list[Source], on_line: LineFn,
                 token: proc.CancelToken | None = None) -> tuple[bool, str]:

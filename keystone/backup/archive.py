@@ -30,21 +30,23 @@ def write_manifest(stage: Path, host: dict, items: dict) -> dict:
 
 def pack(stage: Path, dest: Path, password: str | None = None) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmpzip = tempfile.mkstemp(suffix=".zip", dir=str(dest.parent))
-    os.close(fd)
+    part = dest.with_name(dest.name + ".part")          # gets its real name only once it is complete
+    tmpzip = str(part)
+    if password:                    # the plain archive stays on this computer: deleted files on a USB stick can be recovered
+        fd, tmpzip = tempfile.mkstemp(suffix=".zip")
+        os.close(fd)
     try:
-        with zipfile.ZipFile(tmpzip, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        with zipfile.ZipFile(tmpzip, "w", zipfile.ZIP_DEFLATED, compresslevel=6, strict_timestamps=False) as zf:
             for path in sorted(stage.rglob("*")):
                 if path.is_file():
                     zf.write(path, path.relative_to(stage).as_posix())
         if password:
-            with open(tmpzip, "rb") as src, open(dest, "wb") as dst:
+            with open(tmpzip, "rb") as src, open(part, "wb") as dst:
                 crypto.encrypt_stream(src, dst, password)
             os.remove(tmpzip)
-        else:
-            os.replace(tmpzip, dest)
+        os.replace(part, dest)
     except BaseException:
-        for p in (tmpzip,):
+        for p in (tmpzip, part):
             try:
                 os.remove(p)
             except OSError:

@@ -99,6 +99,10 @@ class Winget(PackageManager):
     def lists_app(self, src: Source) -> bool:
         return True
 
+    def user_apps(self, installed):
+        # Needs the ids as winget spells them (``--exact`` is case-sensitive), which only the export gives.
+        return [Source("winget", pid) for key, pid in sorted(self._listed[1].items()) if key in installed]
+
     @staticmethod
     def _installed_from_list(p: str) -> set[str]:
         out = proc.run([p, "list", "--accept-source-agreements", "--disable-interactivity"], timeout=180).out

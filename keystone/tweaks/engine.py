@@ -100,6 +100,12 @@ class Op:
     def check(self, b: Backends) -> bool | None:
         return None
 
+    # Remembering what was there before (see ``undo.py``). An empty slot means the operation cannot do it.
+    def slot(self) -> str: return ""
+    def at_target(self, b: Backends) -> bool: return bool(self.check(b))
+    def capture(self, b: Backends) -> dict | None: return None
+    def put_back(self, b: Backends, was: dict) -> None: ...
+
 
 def _same(a: Any, b: Any) -> bool:
     return str(a).strip().lower() == str(b).strip().lower()
@@ -127,8 +133,32 @@ class Reg(Op):
     def check(self, b):
         if not self.checkable:
             return None
+        return self.at_target(b)
+
+    def slot(self):
+        return f"reg|{self.hive}|{self.key}|{self.name}"
+
+    def at_target(self, b):
         exists, val = b.registry.get(self.hive, self.key, self.name)
         return exists and _same(val, self.value)
+
+    def capture(self, b):
+        exists, val = b.registry.get(self.hive, self.key, self.name)
+        if not exists:
+            return {"exists": False}
+        if isinstance(val, int):
+            kind = self.kind if self.kind in ("DWORD", "QWORD") else "DWORD" if 0 <= val < 2 ** 32 else "QWORD"
+        elif isinstance(val, str):
+            kind = self.kind if self.kind in ("SZ", "EXPAND_SZ") else "SZ"
+        else:
+            return None                  # binary or a list: this engine cannot write those back
+        return {"exists": True, "kind": kind, "value": val}
+
+    def put_back(self, b, was):
+        if was["exists"]:
+            b.registry.set(self.hive, self.key, self.name, was["kind"], was["value"])
+        else:
+            b.registry.delete_value(self.hive, self.key, self.name)
 
 
 @dataclass
@@ -146,6 +176,15 @@ class RegKey(Op):
 
     def check(self, b):
         return b.registry.key_exists(self.hive, self.key)
+
+    def slot(self):
+        return f"key|{self.hive}|{self.key}"
+
+    def capture(self, b):
+        return {"root": b.registry.key_exists(self.hive, self.delete_root or self.key)}
+
+    def put_back(self, b, was):
+        b.registry.delete_key(self.hive, self.key if was["root"] else self.delete_root or self.key)
 
 
 def _ok(r: proc.Result, what: str) -> None:
@@ -190,6 +229,24 @@ class Defaults(Op):
                 return False
         return got == os.path.expanduser(str(self.value))
 
+    def slot(self):
+        return f"defaults|{self.domain}|{self.key}"
+
+    def capture(self, b):
+        r = b.run(["defaults", "read", self.domain, self.key])
+        if not r.ok:
+            return {"exists": False}
+        kind = b.run(["defaults", "read-type", self.domain, self.key]).out.strip().rpartition(" ")[2]
+        kind = {"boolean": "bool", "integer": "int", "float": "float", "string": "string"}.get(kind)
+        return {"exists": True, "kind": kind, "value": r.out.strip()} if kind else None
+
+    def put_back(self, b, was):
+        if was["exists"]:
+            val = {"1": "true", "0": "false"}.get(was["value"], was["value"]) if was["kind"] == "bool" else was["value"]
+            _ok(b.run(["defaults", "write", self.domain, self.key, f"-{was['kind']}", val]), "defaults write")
+        else:
+            b.run(["defaults", "delete", self.domain, self.key])
+
 
 @dataclass
 class GSettings(Op):
@@ -211,6 +268,16 @@ class GSettings(Op):
     def check(self, b):
         r = b.run(["gsettings", "get", self.schema, self.key])
         return r.ok and r.out.strip() == self.value
+
+    def slot(self):
+        return f"gsettings|{self.schema}|{self.key}"
+
+    def capture(self, b):
+        r = b.run(["gsettings", "get", self.schema, self.key])
+        return {"value": r.out.strip()} if r.ok and r.out.strip() else None
+
+    def put_back(self, b, was):
+        _ok(b.run(["gsettings", "set", self.schema, self.key, was["value"]]), "gsettings set")
 
 
 @dataclass
@@ -270,6 +337,11 @@ class Cmd(Op):
 def _shq(s: str) -> str:
     import shlex
     return shlex.quote(s)
+
+
+def ps_quote(s: str) -> str:
+    """A PowerShell string literal."""
+    return "'" + str(s).replace("'", "''") + "'"
 
 
 def ps(script: str) -> list[str]:

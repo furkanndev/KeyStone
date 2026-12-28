@@ -24,12 +24,28 @@ def load() -> list[dict]:
         return json.load(fh)["packages"]
 
 
+# Entries that went away -> the one that took their place, for profiles and backups made before.
+RENAMED = {"open_hardware_monitor": "libre_hardware_monitor"}
+
+
 def by_id(custom_apps: list[dict] | None = None) -> dict[str, dict]:
     cat = {p["id"]: p for p in load()}
     if custom_apps:
         for c in custom_apps:
             cat[c["id"]] = c
     return cat
+
+
+def known_keys(info: SystemInfo, managers: dict[str, PackageManager]) -> set[tuple[str, str]]:
+    """(manager, key) of every package the catalogue names for this system."""
+    return {(s.pm, managers[s.pm].key(s)) for p in load() for s in sources_for(p, info) if s.pm in managers}
+
+
+def package_entry(pm: str, pkg_id: str, kind: str = "") -> dict:
+    """A catalogue-like entry for a package outside the catalogue, so the install job can handle it like any other."""
+    src: dict = {"winget": {"win": [{"winget": pkg_id}]}, "brew": {"mac": [{"cask" if kind == "cask" else "brew": pkg_id}]}}.get(
+        pm, {"linux": {pm: f"{pkg_id} --classic" if kind == "classic" else pkg_id}})
+    return {"id": f"{pm}:{pkg_id}", "name": pkg_id, **src}
 
 
 def platforms(pkg: dict) -> list[str]:
@@ -123,7 +139,8 @@ def map_for_restore(pkg_ids: list[str], info: SystemInfo,
     """Plan for restoring a list of catalog ids (possibly from another OS)."""
     cat = by_id()
     plan = []
-    for pid in pkg_ids:
+    for old in pkg_ids:
+        pid = RENAMED.get(old, old)
         p = cat.get(pid)
         if not p:
             plan.append({"from": pid, "action": "skip", "reason": "unknown"})

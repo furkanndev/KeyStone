@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 import sys
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from .. import APP_NAME
 
@@ -57,6 +57,26 @@ def desktop_dir() -> Path:
             pass
     d = home() / "Desktop"
     return d if d.is_dir() else home()
+
+
+def windows_system_drive(path: str, system: str = "") -> bool:
+    """True when ``path`` is on the drive Windows is installed on."""
+    drive = PureWindowsPath(path).drive.lower()
+    return drive == (system or os.environ.get("SystemDrive") or "C:").lower()
+
+
+def on_system_disk(path: str | Path) -> bool:
+    """True when formatting this computer would erase ``path`` too. A folder that does not exist yet is judged by its
+    nearest existing parent."""
+    if sys.platform.startswith("win"):
+        return windows_system_drive(os.path.abspath(path))
+    p = Path(path).expanduser().absolute()
+    try:
+        while not p.exists():
+            p = p.parent
+        return p.stat().st_dev in {Path("/").stat().st_dev, home().stat().st_dev}
+    except OSError:
+        return False
 
 
 def default_backup_dir() -> Path:

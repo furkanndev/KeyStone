@@ -53,6 +53,9 @@ class Brew(PackageManager):
     def lists_app(self, src: Source) -> bool:
         return src.kind == "cask"
 
+    def user_apps(self, installed):
+        return [Source("brew", k.split(":", 1)[1], "cask") for k in sorted(installed) if k.startswith("cask:")]
+
     def prepare(self, on_line: LineFn, token: proc.CancelToken | None = None) -> None:
         on_line("$ brew update")
         proc.stream([self.path() or "brew", "update"], on_line, token)

@@ -147,6 +147,10 @@ class Flatpak(PackageManager):
     def lists_app(self, src):
         return True
 
+    def user_apps(self, installed):
+        out = proc.run(["flatpak", "list", "--app", "--columns=application"], timeout=60).out      # ids are case-sensitive
+        return [Source("flatpak", x.strip()) for x in out.splitlines() if x.strip() and x.strip() != "Application ID"]
+
     # No --user here: the app may have been installed for the whole system by something else.
     def upgrade_cmd(self, sources):
         return ["flatpak", "update", "-y", "--noninteractive", *[s.id for s in sources]]
@@ -173,6 +177,11 @@ class Snap(PackageManager):
 
     def lists_app(self, src):
         return True
+
+    def user_apps(self, installed):
+        rows = [ln.split() for ln in proc.run(["snap", "list"], timeout=60).out.splitlines()[1:]]
+        return [Source("snap", c[0], "classic" if "classic" in c[-1] else "") for c in rows
+                if c and not {"base", "core", "snapd"} & set(c[-1].split(","))]
 
     def upgrade_cmd(self, sources):
         return ["snap", "refresh", sources[0].id]

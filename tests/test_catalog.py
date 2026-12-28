@@ -151,7 +151,7 @@ def test_new_catalog_entries_are_well_formed():
     cat = catalog.by_id()
     for pid in ("riot_valorant", "riot_league", "battlenet", "windhawk", "jdk"):
         assert pid in cat and cat[pid]["win"]
-    assert cat["ds4windows"]["win"][0]["url"].startswith("https://ds4-windows.com/")
+    assert cat["ds4windows"]["web_only"] and cat["ds4windows"]["website"].startswith("https://ds4-windows.com/")
     assert cat["jdk"]["website"].startswith("https://www.oracle.com/")
 
 
