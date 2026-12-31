@@ -53,8 +53,10 @@
   const CAT_ICONS = { interface: "palette", performance: "zap", privacy: "shield", debloat: "sparkles", system: "cpu", developer: "code", maintenance: "tool" };
   const OS_LABEL = { windows: "Windows", macos: "macOS", linux: "Linux" };
   const OS_SHORT = { windows: "W", macos: "M", linux: "L" };
-  const STYLES = ["calm", "console", "bold", "apple", "stone", "flow", "stage"];
-  const ACCENTS = { calm: "#2557D6", console: "#B8F25B", bold: "#5B36F5", apple: "#007AFF", stone: "#12857F", flow: "#FFA81F", stage: "#E8265F" };
+  const STYLES = ["calm", "console", "bold", "apple", "stone", "flow", "stage",
+    "masaustu", "terminal", "kokpit", "mozaik", "cam", "retro", "defter", "istasyon", "taslak", "gozlem", "vitrin", "tablo", "raf", "pastil"];
+  const ACCENTS = { calm: "#2557D6", console: "#B8F25B", bold: "#5B36F5", apple: "#007AFF", stone: "#12857F", flow: "#FFA81F", stage: "#E8265F",
+    masaustu: "#2F6B4F", terminal: "#0F7A3D", kokpit: "#416A0B", mozaik: "#7A2FB8", cam: "#A3266F", retro: "#7A2478", defter: "#B4232F", istasyon: "#00754A", taslak: "#A3213F", gozlem: "#B45309", vitrin: "#C2410C", tablo: "#111111", raf: "#C1121F", pastil: "#2E8B57" };
   const VIEW_ORDER = ["apps", "tweaks", "startup", "os", "backup", "profiles", "settings"];
   const SWATCHES = ["", "#2557D6", "#0F7B6C", "#B4441A", "#7C3AED", "#D6336C", "#B8F25B", "#007AFF"];
 
@@ -2049,8 +2051,22 @@
       stone: ["#E3E6E8", "#D9DDE0", "#F4F5F6", "#12857F", "#9FA8AE"],
       flow: ["#ECEEF6", "#FFFFFF", "#FFFFFF", "#FFA81F", "#B4B9D2"],
       stage: ["#F6DDE8", "#FFFFFF", "#FFFFFF", "#E8265F", "#B9C9EE"],
+      masaustu: ["#D9E6DE", "#C5D6CB", "#FFFFFF", "#2F6B4F", "#A8BDB0"],
+      terminal: ["#F1F5EC", "#B9C7B0", "#FAFCF7", "#0F7A3D", "#7F9473"],
+      kokpit: ["#E7EBDB", "#DBE1C8", "#F6F8EF", "#416A0B", "#A5B087"],
+      mozaik: ["#ECE6F5", "#0B0B0E", "#FFFFFF", "#7A2FB8", "#B6A6D3"],
+      cam: ["#F5E6EF", "#FFFFFF", "#FFFFFF", "#A3266F", "#E3C3D4"],
+      retro: ["#008080", "#C6C6C6", "#C6C6C6", "#7A2478", "#7B7B7B"],
+      defter: ["#FBF6E6", "#F3EAD0", "#FFFDF4", "#B4232F", "#2B2418"],
+      istasyon: ["#EEF3F0", "#FFFFFF", "#FFFFFF", "#00754A", "#9DB3A6"],
+      taslak: ["#EDF1F6", "#E1E8F0", "#FAFCFE", "#A3213F", "#4B5B70"],
+      gozlem: ["#EEF0F2", "#FFFFFF", "#FFFFFF", "#B45309", "#A9B1B9"],
+      vitrin: ["#F3E9DC", "#FFFBF5", "#FFFBF5", "#C2410C", "#C6AE8E"],
+      tablo: ["#F4F4F4", "#FFFFFF", "#FFFFFF", "#111111", "#8A8A8A"],
+      raf: ["#ECEDEF", "#B5121B", "#FFFFFF", "#C1121F", "#9DA2A9"],
+      pastil: ["#E7F1EA", "#FFFFFF", "#FFFFFF", "#2E8B57", "#A9C6B2"],
     }[s];
-    const radius = s === "console" ? "0" : s === "bold" ? "6px" : "3px";
+    const radius = ["console", "terminal", "mozaik", "retro", "taslak"].includes(s) ? "0" : s === "pastil" || s === "vitrin" ? "9px" : s === "bold" ? "6px" : "3px";
     const row = (on) => `<span class="r"><i style="background:${P[4]}"></i>${s === "apple" ? `<i style="width:14px;height:8px;border-radius:4px;background:${on ? P[3] : P[4]}"></i>` : `<i style="width:8px;height:8px;border-radius:${radius};background:${on ? P[3] : "transparent"};border:1px solid ${P[4]}"></i>`}</span>`;
     return `<span class="pv" style="background:${P[0]}"><span class="s" style="background:${s === "bold" ? P[0] : P[1]}"><i style="background:${P[3]};width:70%"></i><i style="background:${P[4]}"></i><i style="background:${P[4]}"></i></span>
       <span class="m" style="background:${P[0]}"><span style="background:${P[2]};border-radius:${radius};padding:5px;display:flex;flex-direction:column;gap:5px">${row(true)}${row(false)}${row(true)}</span></span></span>`;

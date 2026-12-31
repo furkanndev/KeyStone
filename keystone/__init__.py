@@ -1,4 +1,4 @@
 """KeyStone — cross-platform post-install provisioning, tweaks and migration."""
 
-__version__ = "3.3.0"
+__version__ = "3.3.1"
 APP_NAME = "KeyStone"

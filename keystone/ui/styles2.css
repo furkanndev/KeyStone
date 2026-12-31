@@ -1,0 +1,338 @@
+/* KeyStone — fourteen more layout styles, ported from the NextLoom panel's look.
+   html[data-style] = masaustu | terminal | kokpit | mozaik | cam | retro | defter | istasyon | taslak | gozlem | vitrin | tablo | raf | pastil
+   Loaded after styles.css. Same markup as every other style: only tokens, the place of the menu and the shape of cards change.
+   Layout rules live in min-width: 761px, so the phone layout from styles.css stays shared. */
+
+/* ------------------------------------------------------------------ shared derived tokens */
+html:is([data-style="masaustu"], [data-style="terminal"], [data-style="kokpit"], [data-style="mozaik"], [data-style="cam"], [data-style="retro"], [data-style="defter"],
+  [data-style="istasyon"], [data-style="taslak"], [data-style="gozlem"], [data-style="vitrin"], [data-style="tablo"], [data-style="raf"], [data-style="pastil"]) {
+  --accent-soft: color-mix(in srgb, var(--accent) 15%, var(--surface));
+  --accent-text: color-mix(in srgb, var(--accent) 78%, var(--text));
+  --shadow: 0 1px 2px rgba(0, 0, 0, .07), 0 8px 20px -12px rgba(0, 0, 0, .18);
+  --row-h: 58px;
+}
+html:is([data-style="masaustu"], [data-style="terminal"], [data-style="kokpit"], [data-style="mozaik"], [data-style="cam"], [data-style="retro"], [data-style="defter"],
+  [data-style="istasyon"], [data-style="taslak"], [data-style="gozlem"], [data-style="vitrin"], [data-style="tablo"], [data-style="raf"], [data-style="pastil"])[data-theme="dark"] {
+  --shadow: 0 1px 2px rgba(0, 0, 0, .45), 0 10px 24px -12px rgba(0, 0, 0, .6);
+}
+
+/* ------------------------------------------------------------------ palettes */
+/* Masaüstü — soft green desk */
+html[data-style="masaustu"] { --radius: 10px; --radius-sm: 6px; --nav-w: 0px; --bg: #D9E6DE; --surface: #FFFFFF; --surface-2: #EAF1EC; --border: #C5D6CB; --border-strong: #A8BDB0; --text: #15251C; --muted: #4F6558; --faint: #7B9084; }
+html[data-style="masaustu"][data-theme="dark"] { --bg: #0D1712; --surface: #16241C; --surface-2: #1E3027; --border: #25392E; --border-strong: #385342; --text: #E7F2EB; --muted: #9DB6A7; --faint: #6F8878; }
+/* Terminal — phosphor on near-black, monospace */
+html[data-style="terminal"] { --font: "Cascadia Code", "JetBrains Mono", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; --font-display: var(--font); --radius: 0px; --radius-sm: 0px; --nav-w: 0px; --bg: #F1F5EC; --surface: #FAFCF7; --surface-2: #E6EDE0; --border: #B9C7B0; --border-strong: #7F9473; --text: #14210F; --muted: #4A5E40; --faint: #738A68; }
+html[data-style="terminal"][data-theme="dark"] { --bg: #070A07; --surface: #0C110C; --surface-2: #141C14; --border: #1F2E1F; --border-strong: #2F4A2F; --text: #C8F2C2; --muted: #86B87F; --faint: #5E8A58; }
+/* Kokpit — olive instrument panel */
+html[data-style="kokpit"] { --radius: 20px; --radius-sm: 12px; --nav-w: 184px; --bg: #E7EBDB; --surface: #F6F8EF; --surface-2: #DBE1C8; --border: #C8D0B0; --border-strong: #A5B087; --text: #1C2312; --muted: #566038; --faint: #838D66; }
+html[data-style="kokpit"][data-theme="dark"] { --bg: #0C100A; --surface: #151B10; --surface-2: #1E2616; --border: #2A351D; --border-strong: #3F4F2B; --text: #ECF3DC; --muted: #A9B98B; --faint: #7B8A5F; }
+/* Mozaik — violet tiles beside a black strip */
+html[data-style="mozaik"] { --radius: 0px; --radius-sm: 0px; --nav-w: 208px; --bg: #ECE6F5; --surface: #FFFFFF; --surface-2: #E0D8EE; --border: #D4C9E6; --border-strong: #B6A6D3; --text: #1E1230; --muted: #5E4F7A; --faint: #8C7FA6; }
+html[data-style="mozaik"][data-theme="dark"] { --bg: #0F0A18; --surface: #1A1228; --surface-2: #261A3A; --border: #2E2145; --border-strong: #46346A; --text: #F1EAFB; --muted: #B9A9D6; --faint: #85779F; }
+/* Cam — frosted glass over coloured light */
+html[data-style="cam"] { --radius: 22px; --radius-sm: 14px; --nav-w: 0px; --bg: #F5E6EF; --surface: #FFFFFF; --surface-2: #F1DEE9; --border: rgba(255, 255, 255, .7); --border-strong: rgba(80, 30, 60, .22); --text: #2A1020; --muted: #6E4A5E; --faint: #9A7B8C; --glass: color-mix(in srgb, #FFFFFF 62%, transparent); --blob1: #FF9CCB; --blob2: #A9D6FF; --blob3: #FFD79A; }
+html[data-style="cam"][data-theme="dark"] { --bg: #120B16; --surface: #1D1224; --surface-2: #281A32; --border: rgba(255, 255, 255, .09); --border-strong: rgba(255, 255, 255, .24); --text: #F7ECF3; --muted: #C7A9BB; --faint: #917486; --glass: color-mix(in srgb, #241830 58%, transparent); --blob1: #9B1F66; --blob2: #1D4F8A; --blob3: #8A5A12; }
+/* Retro — 90s grey windows */
+html[data-style="retro"] { --font: Tahoma, "Segoe UI", Verdana, sans-serif; --font-display: var(--font); --radius: 0px; --radius-sm: 0px; --nav-w: 0px; --bg: #008080; --surface: #C6C6C6; --surface-2: #B4B4B4; --border: #7B7B7B; --border-strong: #3F3F3F; --text: #000000; --muted: #333333; --faint: #555555; --shadow: none; }
+html[data-style="retro"][data-theme="dark"] { --bg: #0E3A3A; --surface: #3A3A44; --surface-2: #2C2C34; --border: #15151A; --border-strong: #6A6A78; --text: #F2F2F5; --muted: #C4C4CF; --faint: #9494A2; }
+/* Defter — squared paper; blackboard in the dark */
+html[data-style="defter"] { --font: "Segoe Print", "Bradley Hand", "Segoe UI", system-ui, sans-serif; --font-display: var(--font); --radius: 14px; --radius-sm: 9px; --nav-w: 188px; --bg: #FBF6E6; --surface: #FFFDF4; --surface-2: #F3EAD0; --border: #E5D9B5; --border-strong: #2B2418; --text: #2B2418; --muted: #6B5E42; --faint: #9C8F72; }
+html[data-style="defter"][data-theme="dark"] { --bg: #1C2A24; --surface: #22332B; --surface-2: #2B3F35; --border: #35493F; --border-strong: #E9E6D8; --text: #F0EEDF; --muted: #BFC9B7; --faint: #8DA091; }
+/* İstasyon — metro line */
+html[data-style="istasyon"] { --radius: 8px; --radius-sm: 6px; --nav-w: 0px; --bg: #EEF3F0; --surface: #FFFFFF; --surface-2: #E1EAE5; --border: #CCDAD2; --border-strong: #9DB3A6; --text: #0F1F18; --muted: #4A6256; --faint: #7A9285; }
+html[data-style="istasyon"][data-theme="dark"] { --bg: #08110D; --surface: #101C16; --surface-2: #182A21; --border: #213529; --border-strong: #35553F; --text: #E6F3EC; --muted: #9DB9AA; --faint: #6F8B7C; }
+/* Taslak — technical drawing; graphite in the dark */
+html[data-style="taslak"] { --font: "Bahnschrift", "Segoe UI", system-ui, sans-serif; --font-display: var(--font); --radius: 0px; --radius-sm: 0px; --nav-w: 172px; --bg: #EDF1F6; --surface: #FAFCFE; --surface-2: #E1E8F0; --border: #BBC7D6; --border-strong: #4B5B70; --text: #16202D; --muted: #4A5A6E; --faint: #7B8AA0; }
+html[data-style="taslak"][data-theme="dark"] { --bg: #17191D; --surface: #1F2227; --surface-2: #292D33; --border: #343A42; --border-strong: #8E98A6; --text: #E7EAEE; --muted: #A5AEBA; --faint: #727C89; }
+/* Gözlem — dense measuring panel */
+html[data-style="gozlem"] { --radius: 8px; --radius-sm: 5px; --nav-w: 76px; --bg: #EEF0F2; --surface: #FFFFFF; --surface-2: #E4E7EA; --border: #D2D7DC; --border-strong: #A9B1B9; --text: #14181C; --muted: #535C66; --faint: #7F8995; }
+html[data-style="gozlem"][data-theme="dark"] { --bg: #0B0D0F; --surface: #14171A; --surface-2: #1D2124; --border: #262B30; --border-strong: #3A4148; --text: #E9ECEF; --muted: #A2ABB5; --faint: #707A85; }
+/* Vitrin — warm showroom with a floating panel */
+html[data-style="vitrin"] { --radius: 20px; --radius-sm: 12px; --nav-w: 216px; --bg: #F3E9DC; --surface: #FFFBF5; --surface-2: #EEDFCB; --border: #E3D2BB; --border-strong: #C6AE8E; --text: #2A1C0E; --muted: #6E5A42; --faint: #9C8870; }
+html[data-style="vitrin"][data-theme="dark"] { --bg: #16100B; --surface: #211812; --surface-2: #2D2118; --border: #3A2B1E; --border-strong: #5A4330; --text: #F6ECDD; --muted: #C2AD92; --faint: #8D7A62; }
+/* Tablo — black and white console, tree menu */
+html[data-style="tablo"] { --radius: 4px; --radius-sm: 3px; --nav-w: 208px; --bg: #F4F4F4; --surface: #FFFFFF; --surface-2: #EBEBEB; --border: #D4D4D4; --border-strong: #8A8A8A; --text: #0E0E0E; --muted: #555555; --faint: #858585; }
+html[data-style="tablo"][data-theme="dark"] { --bg: #0C0C0C; --surface: #151515; --surface-2: #1F1F1F; --border: #2A2A2A; --border-strong: #5A5A5A; --text: #F0F0F0; --muted: #A8A8A8; --faint: #747474; }
+/* Raf — storage-server rack: red strip, black tabs */
+html[data-style="raf"] { --radius: 4px; --radius-sm: 3px; --nav-w: 0px; --bg: #ECEDEF; --surface: #FFFFFF; --surface-2: #E1E3E6; --border: #CFD2D6; --border-strong: #9DA2A9; --text: #14151A; --muted: #535760; --faint: #80858F; }
+html[data-style="raf"][data-theme="dark"] { --bg: #0E0F12; --surface: #17181D; --surface-2: #202228; --border: #2A2D34; --border-strong: #454955; --text: #EEF0F3; --muted: #A5AAB4; --faint: #737885; }
+/* Pastil — soft green pill home */
+html[data-style="pastil"] { --radius: 22px; --radius-sm: 16px; --nav-w: 212px; --bg: #E7F1EA; --surface: #FFFFFF; --surface-2: #DCEADF; --border: #CFE1D4; --border-strong: #A9C6B2; --text: #12261A; --muted: #4C6657; --faint: #7B9686; }
+html[data-style="pastil"][data-theme="dark"] { --bg: #0C1511; --surface: #14211A; --surface-2: #1C2E24; --border: #243A2D; --border-strong: #38573F; --text: #E6F4EB; --muted: #9DBBAA; --faint: #6F8E7C; }
+
+/* ------------------------------------------------------------------ layouts (desktop width only) */
+@media (min-width: 761px) {
+
+  /* ---- shared: menu along the top or the bottom */
+  html:is([data-style="masaustu"], [data-style="terminal"], [data-style="cam"], [data-style="retro"], [data-style="istasyon"], [data-style="raf"]) .shell { grid-template-columns: minmax(0, 1fr); }
+  html:is([data-style="cam"], [data-style="retro"], [data-style="istasyon"], [data-style="raf"]) .shell { grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "nav" "main" "dock"; }
+  html:is([data-style="masaustu"], [data-style="terminal"]) .shell { grid-template-rows: minmax(0, 1fr) auto auto; grid-template-areas: "main" "nav" "dock"; }
+  html:is([data-style="masaustu"], [data-style="terminal"], [data-style="cam"], [data-style="retro"], [data-style="istasyon"], [data-style="raf"]) .nav {
+    flex-direction: row; align-items: center; gap: 12px; padding: 8px 18px; border-right: 0; overflow: visible; }
+  html:is([data-style="masaustu"], [data-style="terminal"], [data-style="cam"], [data-style="retro"], [data-style="istasyon"], [data-style="raf"]) .brand { padding: 0 6px 0 0; }
+  html:is([data-style="masaustu"], [data-style="terminal"], [data-style="cam"], [data-style="retro"], [data-style="istasyon"], [data-style="raf"]) .nav-links { flex-direction: row; flex-wrap: wrap; gap: 2px; }
+  html:is([data-style="masaustu"], [data-style="terminal"], [data-style="cam"], [data-style="retro"], [data-style="istasyon"], [data-style="raf"]) .nav-link { width: auto; }
+  html:is([data-style="masaustu"], [data-style="terminal"], [data-style="cam"], [data-style="retro"], [data-style="istasyon"], [data-style="raf"]) .nav-spacer { min-height: 0; }
+  html:is([data-style="masaustu"], [data-style="terminal"], [data-style="cam"], [data-style="retro"], [data-style="istasyon"], [data-style="raf"]) .syscard {
+    flex-direction: row; align-items: center; gap: 10px; padding: 5px 12px; font-size: 12.5px; }
+  html:is([data-style="masaustu"], [data-style="terminal"], [data-style="cam"], [data-style="retro"], [data-style="istasyon"], [data-style="raf"]) .syscard :is(.label, .sub) { display: none !important; }
+  html:is([data-style="masaustu"], [data-style="terminal"], [data-style="cam"], [data-style="retro"], [data-style="istasyon"], [data-style="raf"]) .syscard button { margin: 0; width: auto; white-space: nowrap; min-height: 26px; padding: 3px 10px; }
+
+  /* ---- shared: narrow rails keep only what fits */
+  html:is([data-style="gozlem"], [data-style="taslak"]) .syscard :is(.label, .sub, .os) { display: none !important; }
+  html:is([data-style="gozlem"], [data-style="taslak"]) .syscard { padding: 6px; align-items: center; }
+  html[data-style="gozlem"] .syscard button { font-size: 0; gap: 0; width: 38px; min-height: 34px; padding: 0; justify-content: center; }
+
+  /* ================== Masaüstü: icon taskbar at the bottom, a ribbon on top, cards are little windows */
+  html[data-style="masaustu"] body { border-top: 7px solid var(--accent); }
+  html[data-style="masaustu"] .nav { border-top: 1px solid var(--border-strong); background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+  html[data-style="masaustu"] .brand-ver { display: none; }
+  html:is([data-style="masaustu"], [data-style="terminal"], [data-style="istasyon"]) .nav-spacer { display: none; }
+  html[data-style="masaustu"] .nav-links { flex: 1; justify-content: center; flex-wrap: nowrap; gap: 6px; }
+  html[data-style="masaustu"] .nav-link { flex-direction: column; gap: 2px; padding: 6px 14px; font-size: 11.5px; min-width: 76px; justify-content: center; border-radius: 10px; position: relative; }
+  html[data-style="masaustu"] .nav-link .ico svg { width: 22px; height: 22px; }
+  html[data-style="masaustu"] .nav-link .count { position: absolute; top: 2px; right: 6px; margin: 0; font-size: 10px; color: var(--accent-text); }
+  html[data-style="masaustu"] .nav-link[aria-current="page"] { background: var(--accent-soft); color: var(--text); box-shadow: inset 0 -3px 0 var(--accent); }
+  html[data-style="masaustu"] :is(.app-card, .tweak-card, .tcat-card, .card, .stylecard) { border-top: 20px solid var(--accent); border-radius: 8px; box-shadow: var(--shadow); }
+  html[data-style="masaustu"] .panel { border-radius: 8px; box-shadow: var(--shadow); }
+
+  /* ================== Terminal: numbered status line at the bottom, bordered boxes */
+  html[data-style="terminal"] body { font-size: 13px; }
+  html[data-style="terminal"] .nav { border-top: 1px solid var(--border-strong); background: var(--surface); padding: 0 8px; gap: 8px; min-height: 36px; }
+  html[data-style="terminal"] .brand-mark { width: 18px; height: 18px; }
+  html[data-style="terminal"] .brand-name { font: 700 13px var(--font); }
+  html[data-style="terminal"] .nav-links { counter-reset: tn; flex: 1; gap: 0; }
+  html[data-style="terminal"] .nav-link { padding: 8px 12px; border-radius: 0; font-size: 12.5px; gap: 6px; color: var(--muted); }
+  html[data-style="terminal"] .nav-link::before { counter-increment: tn; content: counter(tn); color: var(--faint); }
+  html[data-style="terminal"] .nav-link .ico { display: none; }
+  html[data-style="terminal"] .nav-link:hover { background: var(--surface-2); }
+  html[data-style="terminal"] .nav-link[aria-current="page"] { background: var(--accent); color: var(--accent-ink); box-shadow: none; font-weight: 700; }
+  html[data-style="terminal"] .nav-link[aria-current="page"]::before { color: inherit; }
+  html[data-style="terminal"] .page-head h1 { font-size: 20px; font-weight: 700; letter-spacing: 0; }
+  html[data-style="terminal"] .page-head h1::before { content: "$ "; color: var(--accent-text); }
+  html[data-style="terminal"] :is(.app-card, .tweak-card, .tcat-card, .card, .panel, .stylecard) { border: 1px solid var(--border-strong); box-shadow: none; }
+  html[data-style="terminal"] .btn.primary { text-transform: lowercase; }
+
+  /* ================== Kokpit: key-pad menu in two columns, big rounded cards */
+  html[data-style="kokpit"] .nav { padding: 16px 12px; background: var(--surface-2); }
+  html[data-style="kokpit"] .nav-links { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  html[data-style="kokpit"] .nav-link { flex-direction: column; justify-content: center; gap: 4px; padding: 12px 4px; font-size: 12px; text-align: center; position: relative;
+    background: var(--surface); border-radius: 14px; box-shadow: 0 3px 0 var(--border-strong); color: var(--text); }
+  html[data-style="kokpit"] .nav-link:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--border-strong); }
+  html[data-style="kokpit"] .nav-link .ico svg { width: 22px; height: 22px; }
+  html[data-style="kokpit"] .nav-link .count { position: absolute; top: 4px; right: 6px; margin: 0; font-size: 10px; }
+  html[data-style="kokpit"] .nav-link[aria-current="page"] { background: var(--accent); color: var(--accent-ink); box-shadow: 0 3px 0 color-mix(in srgb, var(--accent) 60%, black); }
+  html[data-style="kokpit"] .nav-link[aria-current="page"] .count { color: inherit; }
+  html[data-style="kokpit"] :is(.app-card, .tweak-card, .tcat-card, .card, .stylecard) { border-radius: 24px; border-width: 2px; }
+  html[data-style="kokpit"] .panel { border-radius: 24px; }
+
+  /* ================== Mozaik: black strip on the right, joined square tiles */
+  html[data-style="mozaik"] .shell { grid-template-columns: minmax(0, 1fr) var(--nav-w); grid-template-areas: "main nav" "dock nav"; }
+  html[data-style="mozaik"] .nav { background: #0B0B0E; color: #F3F3F6; border-right: 0; border-left: 4px solid var(--accent); padding: 18px 0; gap: 0; }
+  html[data-style="mozaik"] .brand { padding: 0 18px 16px; }
+  html[data-style="mozaik"] .brand-ver { color: #A7A7B3; }
+  html[data-style="mozaik"] .nav-links { gap: 0; }
+  html[data-style="mozaik"] .nav-link { border-radius: 0; padding: 13px 18px; color: #C9C9D3; font-weight: 600; letter-spacing: .01em; }
+  html[data-style="mozaik"] .nav-link:hover { background: #1A1A22; color: #fff; }
+  html[data-style="mozaik"] .nav-link .count { color: #8E8E9C; }
+  html[data-style="mozaik"] .nav-link[aria-current="page"] { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
+  html[data-style="mozaik"] .nav-link[aria-current="page"] .count { color: inherit; }
+  html[data-style="mozaik"] .syscard { margin: 0 12px; background: #16161D; border-color: #26262F; color: #E4E4EB; border-radius: 0; }
+  html[data-style="mozaik"] .syscard .label { color: #8E8E9C; }
+  html[data-style="mozaik"] .syscard .btn { background: transparent; color: #F3F3F6; border-color: #3A3A46; }
+  html[data-style="mozaik"] .apps-grid, html[data-style="mozaik"] .tcat-cards-grid, html[data-style="mozaik"] .tweaks-grid { gap: 3px; }
+  html[data-style="mozaik"] :is(.app-card, .tweak-card, .tcat-card) { border: 0; border-top: 4px solid var(--accent); }
+  html[data-style="mozaik"] :is(.app-card, .tcat-card):nth-child(3n+2) { border-top-color: var(--c2, #E0A100); }
+  html[data-style="mozaik"] :is(.app-card, .tcat-card):nth-child(3n) { border-top-color: var(--c3, #1AA39A); }
+
+  /* ================== Cam: floating pill menu, glass cards, living light */
+  html[data-style="cam"] body::before { content: ""; position: fixed; inset: -20%; z-index: -1; pointer-events: none; filter: blur(70px) saturate(1.2); opacity: .8;
+    background: radial-gradient(38% 38% at 20% 25%, var(--blob1), transparent 70%), radial-gradient(34% 34% at 80% 20%, var(--blob2), transparent 70%), radial-gradient(40% 40% at 60% 85%, var(--blob3), transparent 70%); }
+  html[data-style="cam"] .nav { margin: 14px auto 0; width: max-content; max-width: calc(100% - 28px); border-radius: 999px; border: 1px solid var(--border); padding: 6px 10px;
+    background: var(--glass); backdrop-filter: blur(22px) saturate(1.5); -webkit-backdrop-filter: blur(22px) saturate(1.5); box-shadow: var(--shadow); }
+  html[data-style="cam"] .nav-link { border-radius: 999px; padding: 8px 14px; }
+  html[data-style="cam"] .nav-link .ico { display: none; }
+  html[data-style="cam"] .nav-link[aria-current="page"] { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
+  html[data-style="cam"] .syscard { background: transparent; border: 0; }
+  html[data-style="cam"] .dock { background: var(--glass); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+  html[data-style="cam"] :is(.panel, .app-card, .tweak-card, .tcat-card, .card, .stylecard, .search, .seg, .tweaks-deck, .tcat-features-deck, .grouped) {
+    background: var(--glass); backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4); border: 1px solid var(--border); box-shadow: var(--shadow); }
+  html[data-style="cam"] .panel.cards-mode { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; border: 0; box-shadow: none; }
+
+  /* ================== Retro: bevelled toolbar with icons, 90s windows */
+  html[data-style="retro"] body { font-size: 13px; }
+  html[data-style="retro"] .nav { background: var(--surface); border-bottom: 2px solid var(--border-strong); box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 var(--border); padding: 4px 8px; gap: 8px; }
+  html[data-style="retro"][data-theme="dark"] .nav { box-shadow: inset 1px 1px 0 #6A6A78, inset -1px -1px 0 #15151A; }
+  html[data-style="retro"] .brand-mark { width: 22px; height: 22px; }
+  html[data-style="retro"] .brand-name { font: 700 13px var(--font); }
+  html[data-style="retro"] .nav-link { flex-direction: column; gap: 1px; padding: 4px 10px; font-size: 11px; min-width: 62px; justify-content: center; border-radius: 0; color: var(--text);
+    border: 2px solid transparent; position: relative; }
+  html[data-style="retro"] .nav-link:hover { border-color: #fff #404040 #404040 #fff; background: transparent; }
+  html[data-style="retro"] .nav-link[aria-current="page"] { border-color: #404040 #fff #fff #404040; background: repeating-conic-gradient(var(--surface) 0 25%, var(--surface-2) 0 50%) 0 0 / 4px 4px; box-shadow: none; font-weight: 700; }
+  html[data-style="retro"] .nav-link .count { position: absolute; top: 0; right: 2px; margin: 0; font-size: 10px; }
+  html[data-style="retro"] :is(.app-card, .tweak-card, .tcat-card, .card, .panel, .stylecard, .btn, .search, .seg, .chip, .input) {
+    border: 2px solid; border-color: #fff #404040 #404040 #fff; box-shadow: inset -1px -1px 0 var(--border), inset 1px 1px 0 var(--surface-2); }
+  html[data-style="retro"][data-theme="dark"] :is(.app-card, .tweak-card, .tcat-card, .card, .panel, .stylecard, .btn, .search, .seg, .chip, .input) { border-color: #6A6A78 #15151A #15151A #6A6A78; }
+  html[data-style="retro"] .btn:active { border-color: #404040 #fff #fff #404040; }
+  html[data-style="retro"] .btn.primary { font-weight: 700; }
+  html[data-style="retro"] :is(.app-card, .tweak-card, .tcat-card, .card)::before { content: none; }
+  html[data-style="retro"] .page-head h1 { background: linear-gradient(90deg, #000080, #1084d0); color: #fff; padding: 3px 10px; font-size: 18px; letter-spacing: 0; font-weight: 700; }
+  html[data-style="retro"][data-theme="dark"] .page-head h1 { background: linear-gradient(90deg, #3A1A5E, #7A2478); }
+
+  /* ================== Defter: coloured tabs on the left, squared paper, hand-drawn edges */
+  html[data-style="defter"] body { background-image: linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px); background-size: 26px 26px; }
+  html[data-style="defter"] .nav { background: var(--surface-2); border-right: 2px dashed var(--border-strong); padding: 18px 0 18px 10px; }
+  html[data-style="defter"] .nav-links { gap: 5px; }
+  html[data-style="defter"] .nav-link { --tab: #E4572E; border-radius: 12px 0 0 12px; padding: 10px 12px; color: var(--text); border-left: 8px solid var(--tab); background: var(--surface); margin-right: -2px; transition: padding .15s; }
+  html[data-style="defter"] .nav-link:nth-child(4n+2) { --tab: #2A9D8F; }
+  html[data-style="defter"] .nav-link:nth-child(4n+3) { --tab: #E9B000; }
+  html[data-style="defter"] .nav-link:nth-child(4n+4) { --tab: #6C5CE7; }
+  html[data-style="defter"] .nav-link:hover { padding-left: 18px; background: var(--surface); }
+  html[data-style="defter"] .nav-link[aria-current="page"] { padding-left: 18px; font-weight: 700; background: var(--surface); box-shadow: 0 0 0 2px var(--border-strong); }
+  html[data-style="defter"] .syscard { margin-right: 10px; background: #FFF3A6; color: #2B2418; border: 0; border-radius: 3px; transform: rotate(-1.2deg); box-shadow: 2px 3px 0 rgba(0, 0, 0, .15); }
+  html[data-style="defter"] .syscard .label, html[data-style="defter"] .syscard .muted { color: #6B5E42; }
+  html[data-style="defter"] .page-head h1 { font-weight: 700; text-decoration: underline wavy var(--accent); text-underline-offset: 6px; text-decoration-thickness: 2px; }
+  html[data-style="defter"] :is(.app-card, .tweak-card, .tcat-card, .card, .stylecard, .panel) { border: 2px solid var(--border-strong); border-radius: 255px 14px 225px 14px / 14px 225px 14px 255px; box-shadow: 3px 4px 0 var(--border-strong); }
+  html[data-style="defter"] :is(.app-card, .tcat-card):nth-child(even) { transform: rotate(.35deg); }
+  html[data-style="defter"] :is(.app-card, .tcat-card):nth-child(odd) { transform: rotate(-.3deg); }
+  html[data-style="defter"] .panel.cards-mode { border: 0; box-shadow: none; }
+
+  /* ================== İstasyon: metro line across the top, signage cards */
+  html[data-style="istasyon"] .nav { background: var(--surface); border-bottom: 1px solid var(--border); padding: 8px 20px 10px; gap: 20px; }
+  html[data-style="istasyon"] .nav-links { flex: 1; flex-wrap: nowrap; position: relative; justify-content: space-between; gap: 0; padding-top: 6px; }
+  html[data-style="istasyon"] .nav-links::before { content: ""; position: absolute; left: 24px; right: 24px; top: 15px; height: 6px; border-radius: 3px; background: var(--accent); }
+  html[data-style="istasyon"] .nav-link { flex-direction: column; gap: 6px; padding: 0 6px; background: transparent; position: relative; font-size: 12px; font-weight: 600; color: var(--text); }
+  html[data-style="istasyon"] .nav-link:hover { background: transparent; }
+  html[data-style="istasyon"] .nav-link .ico { display: block; width: 18px; height: 18px; border-radius: 50%; background: var(--surface); border: 4px solid var(--accent); }
+  html[data-style="istasyon"] .nav-link .ico svg { display: none; }
+  html[data-style="istasyon"] .nav-link[aria-current="page"] { background: transparent; box-shadow: none; color: var(--accent-text); }
+  html[data-style="istasyon"] .nav-link[aria-current="page"] .ico { width: 22px; height: 22px; margin: -2px 0; background: var(--accent); border-color: var(--text); }
+  html[data-style="istasyon"] .nav-link .count { position: absolute; top: -10px; right: -2px; margin: 0; font-size: 10px; color: var(--accent-text); }
+  html[data-style="istasyon"] :is(.app-card, .tweak-card, .tcat-card, .card, .stylecard) { border-left: 8px solid var(--accent); border-radius: 6px; }
+  html[data-style="istasyon"] .page-head h1 { display: inline-block; background: var(--text); color: var(--bg); padding: 4px 14px; border-radius: 6px; font-size: 22px; }
+
+  /* ================== Taslak: numbered rail, technical drawing */
+  html[data-style="taslak"] body { background-image: linear-gradient(color-mix(in srgb, var(--border-strong) 18%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--border-strong) 18%, transparent) 1px, transparent 1px); background-size: 32px 32px; }
+  html[data-style="taslak"] .nav { background: var(--surface); border-right: 2px solid var(--border-strong); padding: 14px 0; gap: 0; }
+  html[data-style="taslak"] .brand { padding: 0 14px 14px; border-bottom: 1px dashed var(--border-strong); margin-bottom: 6px; }
+  html[data-style="taslak"] .brand-ver { display: none; }
+  html[data-style="taslak"] .nav-links { counter-reset: tk; gap: 0; }
+  html[data-style="taslak"] .nav-link { border-radius: 0; padding: 10px 14px; font-size: 12.5px; letter-spacing: .04em; text-transform: uppercase; border-bottom: 1px dashed var(--border); }
+  html[data-style="taslak"] .nav-link::before { counter-increment: tk; content: counter(tk, decimal-leading-zero); font: 700 11px var(--font-mono); color: var(--accent-text); width: 20px; }
+  html[data-style="taslak"] .nav-link .ico { display: none; }
+  html[data-style="taslak"] .nav-link[aria-current="page"] { background: var(--surface-2); box-shadow: inset 4px 0 0 var(--accent); color: var(--text); }
+  html[data-style="taslak"] :is(.app-card, .tweak-card, .tcat-card, .card, .stylecard, .panel) { border: 1px dashed var(--border-strong); box-shadow: 4px 4px 0 color-mix(in srgb, var(--border-strong) 30%, transparent); }
+  html[data-style="taslak"] .panel.cards-mode { border: 0; box-shadow: none; }
+  html[data-style="taslak"] .page-head h1 { text-transform: uppercase; letter-spacing: .06em; font-size: 22px; border-bottom: 2px solid var(--accent); display: inline-block; padding-bottom: 4px; }
+
+  /* ================== Gözlem: slim icon rail, dense panels */
+  html[data-style="gozlem"] .nav { padding: 10px 6px; align-items: center; background: var(--surface); }
+  html[data-style="gozlem"] .brand { padding: 0 0 12px; }
+  html[data-style="gozlem"] .brand-name { display: none; }
+  html[data-style="gozlem"] .nav-links { align-items: stretch; gap: 3px; }
+  html[data-style="gozlem"] .nav-link { flex-direction: column; justify-content: center; gap: 2px; padding: 8px 2px; font-size: 10px; text-align: center; position: relative; border-radius: 8px; }
+  html[data-style="gozlem"] .nav-link .ico svg { width: 20px; height: 20px; }
+  html[data-style="gozlem"] .nav-link .count { position: absolute; top: 2px; right: 3px; margin: 0; font-size: 9px; color: var(--accent-text); }
+  html[data-style="gozlem"] .nav-link[aria-current="page"] { background: var(--accent-soft); color: var(--accent-text); box-shadow: inset 3px 0 0 var(--accent); }
+  html[data-style="gozlem"] .page { padding: 20px 24px; gap: 12px; }
+  html[data-style="gozlem"] .page-head h1 { font-size: 21px; }
+  html[data-style="gozlem"] :is(.app-card, .tweak-card, .tcat-card, .card) { padding: 11px 13px; border-radius: 8px; }
+  html[data-style="gozlem"] .apps-grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 9px; }
+  html[data-style="gozlem"] .row { padding-top: 7px; padding-bottom: 7px; min-height: 48px; }
+  html[data-style="gozlem"] :is(.pill.upd, .count) { font-variant-numeric: tabular-nums; }
+
+  /* ================== Vitrin: a floating panel, big showcase tiles */
+  html[data-style="vitrin"] .shell { padding: 14px 14px 0 14px; gap: 14px; }
+  html[data-style="vitrin"] .nav { border: 1px solid var(--border); border-radius: 26px; background: var(--surface); box-shadow: var(--shadow); padding: 18px 12px; max-height: calc(100vh - 28px); align-self: start; }
+  html[data-style="vitrin"] .nav-link { padding: 11px 14px; border-radius: 16px; font-weight: 500; }
+  html[data-style="vitrin"] .nav-link[aria-current="page"] { background: var(--accent); color: var(--accent-ink); box-shadow: 0 8px 18px -8px var(--accent); }
+  html[data-style="vitrin"] .nav-link[aria-current="page"] .count { color: inherit; }
+  html[data-style="vitrin"] .syscard { border-radius: 18px; background: var(--surface-2); border: 0; }
+  html[data-style="vitrin"] .main { border-radius: 26px; }
+  html[data-style="vitrin"] .apps-grid { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 18px; }
+  html[data-style="vitrin"] .app-card { flex-direction: column; align-items: center; text-align: center; padding: 24px 18px; border-radius: 26px; box-shadow: var(--shadow); }
+  html[data-style="vitrin"] .app-card :is(.mono-tile, .app-icon) { width: 64px; height: 64px; border-radius: 20px; }
+  html[data-style="vitrin"] :is(.tweak-card, .tcat-card, .card, .stylecard) { border-radius: 26px; box-shadow: var(--shadow); }
+  html[data-style="vitrin"] .panel { border-radius: 26px; }
+
+  /* ================== Tablo: tree menu, row-by-row lists, black and white */
+  html[data-style="tablo"] body { font-size: 13px; }
+  html[data-style="tablo"] .nav { background: var(--surface); padding: 14px 8px; gap: 0; }
+  html[data-style="tablo"] .brand { padding-left: 6px; }
+  html[data-style="tablo"] .nav-links { position: relative; margin-left: 12px; padding-left: 10px; border-left: 1px solid var(--border-strong); gap: 0; }
+  html[data-style="tablo"] .nav-link { border-radius: 3px; padding: 7px 10px; position: relative; font-size: 13px; }
+  html[data-style="tablo"] .nav-link::before { content: ""; position: absolute; left: -10px; top: 50%; width: 10px; border-top: 1px solid var(--border-strong); }
+  html[data-style="tablo"] .nav-link[aria-current="page"] { background: var(--text); color: var(--bg); box-shadow: none; font-weight: 600; }
+  html[data-style="tablo"] .nav-link[aria-current="page"] .count { color: inherit; }
+  html[data-style="tablo"] .page-head h1 { font-size: 20px; font-weight: 700; letter-spacing: 0; }
+  html[data-style="tablo"] :is(.app-card, .tweak-card, .tcat-card, .card) { border-radius: 3px; box-shadow: none; }
+  html[data-style="tablo"] .apps-grid { grid-template-columns: 1fr; gap: 0; border: 1px solid var(--border-strong); border-radius: 4px; overflow: hidden; background: var(--surface); }
+  html[data-style="tablo"] .apps-grid .app-card { flex-direction: row; align-items: center; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; padding: 9px 14px; gap: 14px; }
+  html[data-style="tablo"] .apps-grid .app-card:nth-child(even) { background: var(--surface-2); }
+  html[data-style="tablo"] .btn.primary { background: var(--text); border-color: var(--text); color: var(--bg); }
+
+  /* ================== Raf: red header strip with black tabs, top-lined boxes */
+  html[data-style="raf"] .nav { background: #B5121B; color: #fff; padding: 0 16px; gap: 18px; border-bottom: 0; min-height: 52px; }
+  html[data-style="raf"][data-theme="dark"] .nav { background: #8E0F16; }
+  html[data-style="raf"] .brand-ver { color: rgba(255, 255, 255, .75); }
+  html[data-style="raf"] .nav-links { align-self: stretch; align-items: flex-end; flex-wrap: nowrap; gap: 3px; padding-top: 12px; }
+  html[data-style="raf"] .nav-link { border-radius: 6px 6px 0 0; padding: 9px 16px; background: #111216; color: #D8D9DE; font-weight: 600; }
+  html[data-style="raf"] .nav-link:hover { background: #24262D; color: #fff; }
+  html[data-style="raf"] .nav-link .ico { display: none; }
+  html[data-style="raf"] .nav-link .count { color: #FF9B9B; }
+  html[data-style="raf"] .nav-link[aria-current="page"] { background: var(--bg); color: var(--text); box-shadow: none; }
+  html[data-style="raf"] .nav-link[aria-current="page"] .count { color: var(--accent-text); }
+  html[data-style="raf"] .syscard { background: rgba(0, 0, 0, .28); border: 0; color: #fff; }
+  html[data-style="raf"] .syscard .btn { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .5); }
+  html[data-style="raf"] :is(.app-card, .tweak-card, .tcat-card, .card, .stylecard, .panel) { border-top: 3px solid var(--accent); border-radius: 3px; }
+  html[data-style="raf"] .panel.cards-mode { border-top: 0; }
+
+  /* ================== Pastil: round-ended list, soft round tiles */
+  html[data-style="pastil"] .nav { background: var(--surface); padding: 18px 12px; }
+  html[data-style="pastil"] .nav-link { border-radius: 999px; padding: 10px 14px; font-weight: 500; }
+  html[data-style="pastil"] .nav-link .ico { width: 30px; height: 30px; border-radius: 50%; background: var(--surface-2); align-items: center; justify-content: center; margin: -3px 0; }
+  html[data-style="pastil"] .nav-link .ico svg { width: 16px; height: 16px; }
+  html[data-style="pastil"] .nav-link[aria-current="page"] { background: var(--accent-soft); color: var(--accent-text); box-shadow: none; font-weight: 600; }
+  html[data-style="pastil"] .nav-link[aria-current="page"] .ico { background: var(--accent); color: var(--accent-ink); }
+  html[data-style="pastil"] .syscard { border-radius: 24px; background: var(--surface-2); border: 0; }
+  html[data-style="pastil"] :is(.app-card, .tweak-card, .tcat-card, .card, .stylecard, .panel) { border-radius: 28px; border-color: transparent; box-shadow: var(--shadow); }
+  html[data-style="pastil"] .app-card :is(.mono-tile, .app-icon) { border-radius: 50%; }
+  html[data-style="pastil"] :is(.btn, .search, .chip) { border-radius: 999px; }
+}
+
+/* ------------------------------------------------------------------ frosted glass in every style (same measure as NextLoom: 60% surface, 22px blur)
+   Cards are translucent over soft coloured light; dialogs and bars stay fuller so text stays readable. */
+html:is([data-style="masaustu"], [data-style="terminal"], [data-style="kokpit"], [data-style="mozaik"], [data-style="cam"], [data-style="retro"], [data-style="defter"], [data-style="istasyon"], [data-style="taslak"], [data-style="gozlem"], [data-style="vitrin"], [data-style="tablo"], [data-style="raf"], [data-style="pastil"]) { --surf: color-mix(in srgb, var(--surface) 60%, transparent); --frost: blur(22px) saturate(1.5); --glow: 17%; --c2: #4D7C0F; --c3: #B45309; }
+html:is([data-style="masaustu"], [data-style="terminal"], [data-style="kokpit"], [data-style="mozaik"], [data-style="cam"], [data-style="retro"], [data-style="defter"], [data-style="istasyon"], [data-style="taslak"], [data-style="gozlem"], [data-style="vitrin"], [data-style="tablo"], [data-style="raf"], [data-style="pastil"])[data-theme="dark"] { --glow: 19%; --c2: #A8D65C; --c3: #FBB040; }
+html:is([data-style="masaustu"], [data-style="terminal"], [data-style="kokpit"], [data-style="mozaik"], [data-style="retro"], [data-style="defter"], [data-style="istasyon"], [data-style="taslak"], [data-style="gozlem"], [data-style="vitrin"], [data-style="tablo"], [data-style="raf"], [data-style="pastil"]) body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(48vw 58vh at 10% 8%, color-mix(in srgb, var(--accent) var(--glow), transparent), transparent 72%),
+    radial-gradient(52vw 62vh at 96% 22%, color-mix(in srgb, var(--c3) var(--glow), transparent), transparent 72%),
+    radial-gradient(60vw 56vh at 55% 106%, color-mix(in srgb, var(--accent) var(--glow), transparent), transparent 72%); }
+html:is([data-style="masaustu"], [data-style="terminal"], [data-style="kokpit"], [data-style="mozaik"], [data-style="retro"], [data-style="defter"], [data-style="istasyon"], [data-style="taslak"], [data-style="gozlem"], [data-style="vitrin"], [data-style="tablo"], [data-style="raf"], [data-style="pastil"]) :is(.app-card, .tweak-card, .tcat-card, .card, .stylecard, .tweaks-deck, .tcat-features-deck, .grouped, .search, .syscard, .panel:not(.cards-mode)) { background: var(--surf); }
+html:is([data-style="masaustu"], [data-style="terminal"], [data-style="kokpit"], [data-style="mozaik"], [data-style="cam"], [data-style="retro"], [data-style="defter"], [data-style="istasyon"], [data-style="taslak"], [data-style="gozlem"], [data-style="vitrin"], [data-style="tablo"], [data-style="raf"], [data-style="pastil"]) .dock { background: color-mix(in srgb, var(--surface) 78%, transparent); }
+html:is([data-style="masaustu"], [data-style="terminal"], [data-style="kokpit"], [data-style="mozaik"], [data-style="cam"], [data-style="retro"], [data-style="defter"], [data-style="istasyon"], [data-style="taslak"], [data-style="gozlem"], [data-style="vitrin"], [data-style="tablo"], [data-style="raf"], [data-style="pastil"]) .modal { background: color-mix(in srgb, var(--surface) 86%, transparent); -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); }
+html:is([data-style="masaustu"], [data-style="kokpit"], [data-style="defter"], [data-style="istasyon"], [data-style="taslak"], [data-style="gozlem"], [data-style="vitrin"], [data-style="tablo"], [data-style="pastil"], [data-style="retro"], [data-style="terminal"]) .nav { background: color-mix(in srgb, var(--surface) 74%, transparent); }
+html[data-style="kokpit"] .nav { background: color-mix(in srgb, var(--surface-2) 74%, transparent); }
+@media (min-width: 761px) {
+  html:is([data-style="masaustu"], [data-style="terminal"], [data-style="kokpit"], [data-style="mozaik"], [data-style="cam"], [data-style="retro"], [data-style="defter"], [data-style="istasyon"], [data-style="taslak"], [data-style="gozlem"], [data-style="vitrin"], [data-style="tablo"], [data-style="raf"], [data-style="pastil"]) :is(.app-card, .tweak-card, .tcat-card, .card, .stylecard, .tweaks-deck, .tcat-features-deck, .grouped, .search, .syscard, .panel:not(.cards-mode), .nav, .dock, .actionbar) { -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); }
+  html[data-style="mozaik"] .nav, html[data-style="raf"] .nav { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  html[data-style="cam"] :is(.panel, .app-card, .tweak-card, .tcat-card, .card, .stylecard, .search, .seg, .tweaks-deck, .tcat-features-deck, .grouped, .nav, .dock) { -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  html:is([data-style="masaustu"], [data-style="terminal"], [data-style="kokpit"], [data-style="mozaik"], [data-style="cam"], [data-style="retro"], [data-style="defter"], [data-style="istasyon"], [data-style="taslak"], [data-style="gozlem"], [data-style="vitrin"], [data-style="tablo"], [data-style="raf"], [data-style="pastil"]) { --surf: var(--surface); }
+  html:is([data-style="masaustu"], [data-style="terminal"], [data-style="kokpit"], [data-style="mozaik"], [data-style="cam"], [data-style="retro"], [data-style="defter"], [data-style="istasyon"], [data-style="taslak"], [data-style="gozlem"], [data-style="vitrin"], [data-style="tablo"], [data-style="raf"], [data-style="pastil"]) body::before { content: none !important; }
+  html:is([data-style="masaustu"], [data-style="terminal"], [data-style="kokpit"], [data-style="mozaik"], [data-style="cam"], [data-style="retro"], [data-style="defter"], [data-style="istasyon"], [data-style="taslak"], [data-style="gozlem"], [data-style="vitrin"], [data-style="tablo"], [data-style="raf"], [data-style="pastil"]) :is(.dock, .modal) { background: var(--surface); }
+  html:is([data-style="masaustu"], [data-style="terminal"], [data-style="kokpit"], [data-style="mozaik"], [data-style="cam"], [data-style="retro"], [data-style="defter"], [data-style="istasyon"], [data-style="taslak"], [data-style="gozlem"], [data-style="vitrin"], [data-style="tablo"], [data-style="raf"], [data-style="pastil"]) :is(.app-card, .tweak-card, .tcat-card, .card, .stylecard, .panel, .nav, .dock, .modal, .syscard, .search) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+/* ------------------------------------------------------------------ settings preview: menu position per style */
+.stylecard[data-set-style="masaustu"] .pv, .stylecard[data-set-style="terminal"] .pv { grid-template-columns: 1fr; grid-template-rows: 1fr 15px; }
+.stylecard[data-set-style="masaustu"] .pv .s, .stylecard[data-set-style="terminal"] .pv .s { order: 2; flex-direction: row; justify-content: center; align-items: center; padding: 0 6px; }
+.stylecard[data-set-style="masaustu"] .pv .s i, .stylecard[data-set-style="terminal"] .pv .s i { width: 14px !important; height: 6px !important; }
+.stylecard:is([data-set-style="cam"], [data-set-style="retro"], [data-set-style="istasyon"], [data-set-style="raf"]) .pv { grid-template-columns: 1fr; grid-template-rows: 15px 1fr; }
+.stylecard:is([data-set-style="cam"], [data-set-style="retro"], [data-set-style="istasyon"], [data-set-style="raf"]) .pv .s { flex-direction: row; justify-content: center; align-items: center; padding: 0 6px; }
+.stylecard:is([data-set-style="cam"], [data-set-style="retro"], [data-set-style="istasyon"], [data-set-style="raf"]) .pv .s i { width: 14px !important; height: 6px !important; }
+.stylecard[data-set-style="mozaik"] .pv { grid-template-columns: 1fr 26%; }
+.stylecard[data-set-style="mozaik"] .pv .s { order: 2; }
+.stylecard:is([data-set-style="gozlem"], [data-set-style="kokpit"]) .pv { grid-template-columns: 18% 1fr; }
+.stylecard[data-set-style="tablo"] .pv .m > span { gap: 0 !important; }

@@ -62,8 +62,8 @@ VSVersionInfo(
 
 def main() -> None:
     os.chdir(ROOT)
-    for d in ("build", "dist"):
-        shutil.rmtree(d, ignore_errors=True)
+    # Only the scratch folder is wiped; dist/ keeps earlier versions (PyInstaller replaces just this version's own output).
+    shutil.rmtree("build", ignore_errors=True)
     name = f"KeyStone-{__version__}" if sys.platform != "linux" else f"keystone-{__version__}"
     args = [
         sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--name", name,
